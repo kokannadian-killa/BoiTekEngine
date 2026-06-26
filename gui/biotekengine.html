@@ -487,6 +487,30 @@ body {
   padding: 6px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
+.prob-badge {
+  display: inline-block;
+  font-size: 7px;
+  letter-spacing: 1px;
+  padding: 2px 5px;
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  color: var(--cyan-blade);
+  margin-right: 4px;
+}
+.prob-badge.pending { border-color: rgba(255, 170, 0, 0.35); color: var(--toxic-orange); }
+.prob-badge.approved { border-color: rgba(0, 255, 100, 0.35); color: var(--acid-green); }
+.prob-hint-box {
+  font-size: 9px;
+  color: var(--text-mid);
+  line-height: 1.7;
+  padding: 8px 10px;
+  border: 1px solid rgba(136, 0, 255, 0.25);
+  background: rgba(136, 0, 255, 0.05);
+}
+.prob-empty {
+  font-size: 8px;
+  color: var(--text-dim);
+  font-style: italic;
+}
 .scripture-text {
   font-size: 9px;
   color: var(--text-mid);
@@ -1199,6 +1223,7 @@ let topTabSpecs = [
   { id: 'terminal', label: 'TERMINAL' },
   { id: 'scripture', label: 'SCRIPTURE' },
   { id: 'bridge', label: 'BRIDGE' },
+  { id: 'probability', label: 'PROBABILITY' },
 ];
 let activePeerDetail = null;
 let dryTestRows = [];
@@ -1215,6 +1240,10 @@ let taxonomyStats = {
   mitigation_patterns: 0,
 };
 let msrSummary = { tier: 'T1', engagements: 0, reports_ready: 0, pending_approvals: 0 };
+const probabilityVeinMap = new Map();
+let probabilitySeedQueue = [];
+let probabilityTree = null;
+let probabilityTimingHint = null;
 
 function connectWS() {
   ws = new WebSocket('ws://localhost:8765');
@@ -1252,7 +1281,7 @@ function unwrapWSMessage(raw) {
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     try {
       const inner = JSON.parse(trimmed);
-      if (inner && typeof inner === 'object' && inner.type) return inner;
+      if (inner && typeof inner === 'object' && (inner.type || inner.status)) return inner;
     } catch (_) {}
   }
   addEvent(raw.message, raw.event_type === 'System' ? 'ok' : 'info');
@@ -1263,6 +1292,16 @@ function handleWSMessage(raw) {
   const data = unwrapWSMessage(raw);
   if (!data) return;
   const payload = data && (data.data || data.payload || data);
+  if (data.status === 'ok') {
+    hideProgress();
+    if (data.message) addEvent(String(data.message).substring(0, 240), 'ok');
+    return;
+  }
+  if (data.status === 'error') {
+    hideProgress();
+    addEvent('Error: ' + (data.message || 'unknown'), 'err');
+    return;
+  }
   if (data.type === 'pong') return;
   if (data.type === 'connected') {
     addEvent(data.message, 'ok');
@@ -1428,6 +1467,32 @@ function handleWSMessage(raw) {
   }
   if (data.type === 'alert_result') {
     addEvent('Alert dispatched', 'ok');
+    return;
+  }
+  if (data.type === 'probability_vein') {
+    upsertProbabilityVein(payload);
+    addEvent('Probability vein: ' + ((payload && payload.id) || 'discovered'), 'info');
+    if (mainTab === 'probability') renderMainPanel();
+    return;
+  }
+  if (data.type === 'seed_proposed') {
+    enqueueSeedProposal(payload);
+    addEvent('Seed proposed: ' + ((payload && (payload.id || payload.proposal_id)) || 'new'), 'warn');
+    if (mainTab === 'probability') renderMainPanel();
+    if (leftTab === 'approvals') renderLeftPanel();
+    return;
+  }
+  if (data.type === 'seed_approved') {
+    markSeedApproved(payload);
+    addEvent('Seed approved: ' + ((payload && (payload.id || payload.proposal_id)) || 'unknown'), 'ok');
+    if (mainTab === 'probability') renderMainPanel();
+    if (leftTab === 'approvals') renderLeftPanel();
+    return;
+  }
+  if (data.type === 'tree_collapsed') {
+    applyTreeCollapsed(payload);
+    addEvent('Probability tree collapsed — dominant branch updated', 'ok');
+    if (mainTab === 'probability') renderMainPanel();
     return;
   }
   if (data.type === 'error') {
@@ -1802,6 +1867,33 @@ function renderMainPanel() {
         <div class="main-panel-list">${renderSymbioListHtml()}</div>
       </div>
     `;
+  } else if (mainTab === 'probability') {
+    title.textContent = '// PROBABILITY MINING — VEINS & SEEDS';
+    body.innerHTML = `
+      <div class="main-panel-section">
+        <div class="main-panel-label">Mine Pass</div>
+        <input class="main-panel-input" id="prob-domain" placeholder="Domain (e.g., vulnerability, social, prospect)">
+        <input class="main-panel-input" id="prob-target" placeholder="Target / engagement ID (optional)">
+        <button class="main-panel-btn ok" onclick="runProbabilityMine()">MINE PROBABILITY</button>
+        <button class="main-panel-btn" onclick="sendCmd('probability_stats', {}, { progress: false })">PROBABILITY STATS</button>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Vein List (${probabilityVeinMap.size})</div>
+        <div class="main-panel-list" id="prob-vein-list">${renderProbabilityVeinsHtml()}</div>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Seed Queue (${countPendingSeeds()})</div>
+        <div class="main-panel-list" id="prob-seed-queue">${renderProbabilitySeedQueueHtml()}</div>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Dominant Branch</div>
+        <div class="main-panel-list">${renderDominantBranchHtml()}</div>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Engagement Timing Hint</div>
+        <div class="prob-hint-box" id="prob-timing-hint">${renderEngagementTimingHtml()}</div>
+      </div>
+    `;
   } else {
     title.textContent = '// ' + String(mainTab).toUpperCase();
     body.innerHTML = '<div style="font-size:9px;color:var(--text-dim);">Domain panel — awaiting gui_layout_snapshot...</div>';
@@ -1856,6 +1948,228 @@ function renderSymbioListHtml() {
       <button class="main-panel-btn ok" onclick="sendCmd('symbio_fuse', { target: '${name}' })">FUSE</button>
     </div>`;
   }).join('');
+}
+
+function formatVeinType(raw) {
+  if (!raw) return 'Unknown';
+  return String(raw).replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+function formatTimingHint(hint) {
+  if (hint == null || hint === '') return null;
+  if (typeof hint === 'string') return hint;
+  if (typeof hint === 'object') {
+    if (hint.text) return String(hint.text);
+    if (hint.message) return String(hint.message);
+    if (hint.hint) return String(hint.hint);
+    if (hint.summary) return String(hint.summary);
+    try { return JSON.stringify(hint, null, 2); } catch (_) { return String(hint); }
+  }
+  return String(hint);
+}
+
+function formatSeedAction(action) {
+  if (!action) return '—';
+  if (typeof action === 'string') return action.substring(0, 80);
+  if (typeof action === 'object') {
+    const key = Object.keys(action)[0];
+    if (key) return `${key}: ${JSON.stringify(action[key])}`.substring(0, 80);
+  }
+  return String(action).substring(0, 80);
+}
+
+function extractTimingHint(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return raw.timing_hint || raw.engagement_timing_hint || null;
+}
+
+function normalizeProbabilityVein(raw) {
+  const v = raw && (raw.vein || raw);
+  if (!v || !v.id) return null;
+  return {
+    id: v.id,
+    domain: v.domain || '',
+    vein_type: v.vein_type || v.veinType || 'Unknown',
+    uncertainty_depth: v.uncertainty_depth ?? v.uncertaintyDepth,
+    estimated_value: v.estimated_value ?? v.estimatedValue,
+    collapse_probability: v.collapse_probability ?? v.collapseProbability,
+    evidence_ids: v.evidence_ids || v.evidenceIds || [],
+    status: v.status || 'Prospecting',
+    discovered_at: v.discovered_at || v.discoveredAt || '',
+  };
+}
+
+function upsertProbabilityVein(raw) {
+  const vein = normalizeProbabilityVein(raw);
+  if (!vein) return;
+  probabilityVeinMap.set(vein.id, vein);
+  const hint = extractTimingHint(raw);
+  if (hint) probabilityTimingHint = hint;
+  const prospects = raw && raw.prospects;
+  if (Array.isArray(prospects) && prospects.length) {
+    const top = prospects.find(p => p && p.timing_hint) || prospects[0];
+    if (top && top.timing_hint) probabilityTimingHint = top.timing_hint;
+  }
+}
+
+function normalizeSeedProposal(raw) {
+  const p = raw && (raw.proposal || raw.seed || raw);
+  if (!p) return null;
+  const id = p.id || p.proposal_id || p.seed_id;
+  if (!id) return null;
+  let action = p.action;
+  if (!action && p.seed_action) {
+    action = typeof p.seed_action === 'string' ? p.seed_action : JSON.stringify(p.seed_action);
+  }
+  return {
+    id,
+    vein_id: p.vein_id || p.veinId || '',
+    action: action || '',
+    risk: p.risk || p.risk_level || 'Medium',
+    status: String(p.status || 'pending').toLowerCase(),
+    confidence: p.confidence,
+    proposed_at: p.proposed_at || p.planted_at || '',
+  };
+}
+
+function enqueueSeedProposal(raw) {
+  const seed = normalizeSeedProposal(raw);
+  if (!seed) return;
+  const idx = probabilitySeedQueue.findIndex(s => s.id === seed.id);
+  if (idx >= 0) probabilitySeedQueue[idx] = { ...probabilitySeedQueue[idx], ...seed };
+  else probabilitySeedQueue.unshift(seed);
+}
+
+function markSeedApproved(raw) {
+  const seed = normalizeSeedProposal(raw);
+  if (seed) {
+    enqueueSeedProposal({ ...seed, status: 'approved' });
+  } else {
+    const id = raw && (raw.id || raw.proposal_id || raw.approval_id);
+    if (id) {
+      const existing = probabilitySeedQueue.find(s => s.id === id);
+      if (existing) existing.status = 'approved';
+    }
+  }
+  const hint = extractTimingHint(raw);
+  if (hint) probabilityTimingHint = hint;
+}
+
+function applyTreeCollapsed(raw) {
+  const tree = raw && (raw.tree || raw);
+  if (!tree || (!tree.branches && !tree.dominant_branch && !tree.dominantBranch)) return;
+  probabilityTree = {
+    root_state: tree.root_state || tree.rootState || '',
+    branches: Array.isArray(tree.branches) ? tree.branches : [],
+    total_entropy: tree.total_entropy ?? tree.totalEntropy,
+    dominant_branch: tree.dominant_branch || tree.dominantBranch || null,
+  };
+  const hint = extractTimingHint(raw);
+  if (hint) probabilityTimingHint = hint;
+}
+
+function getProbabilityVeins() {
+  return Array.from(probabilityVeinMap.values()).sort((a, b) =>
+    String(b.discovered_at || b.id).localeCompare(String(a.discovered_at || a.id))
+  );
+}
+
+function countPendingSeeds() {
+  return probabilitySeedQueue.filter(s => s.status === 'pending').length;
+}
+
+function renderProbabilityVeinsHtml() {
+  const veins = getProbabilityVeins();
+  if (!veins.length) {
+    return '<div class="row prob-empty">No veins yet — dispatch MINE PROBABILITY or run mine from CLI.</div>';
+  }
+  return veins.map(v => {
+    const depth = v.uncertainty_depth != null ? v.uncertainty_depth.toFixed(3) : '—';
+    const evidence = (v.evidence_ids || []).slice(0, 4).join(', ') || 'none';
+    const extra = (v.evidence_ids || []).length > 4 ? ` +${v.evidence_ids.length - 4}` : '';
+    return `<div class="row">
+      <span class="prob-badge">${formatVeinType(v.vein_type)}</span>
+      <span style="color:var(--cyan-blade)">${v.id}</span>
+      <br><span style="color:var(--text-dim);font-size:8px;">domain: ${v.domain || '—'} | depth: ${depth} | status: ${v.status || 'Prospecting'}</span>
+      <br><span style="color:var(--text-dim);font-size:8px;">evidence: ${evidence}${extra}</span>
+      <button class="main-panel-btn" style="margin-top:4px;" onclick="proposeSeedForVein('${v.id}')">PROPOSE SEED</button>
+    </div>`;
+  }).join('');
+}
+
+function renderProbabilitySeedQueueHtml() {
+  if (!probabilitySeedQueue.length) {
+    return '<div class="row prob-empty">Seed queue empty — awaiting seed_proposed events.</div>';
+  }
+  return probabilitySeedQueue.map(s => {
+    const badgeClass = s.status === 'approved' ? 'approved' : 'pending';
+    const action = formatSeedAction(s.action);
+    return `<div class="row">
+      <span class="prob-badge ${badgeClass}">${String(s.status || 'pending').toUpperCase()}</span>
+      <span style="color:var(--toxic-orange)">${s.id}</span>
+      <br><span style="color:var(--text-dim);font-size:8px;">vein: ${s.vein_id || '—'} | risk: ${s.risk || '—'}</span>
+      <br><span style="color:var(--text-dim);font-size:8px;">action: ${action}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderDominantBranchHtml() {
+  if (!probabilityTree || !probabilityTree.dominant_branch) {
+    return '<div class="row prob-empty">Awaiting tree_collapsed event from integrator.</div>';
+  }
+  const branchId = probabilityTree.dominant_branch;
+  const branch = (probabilityTree.branches || []).find(b => b && (b.id === branchId || b.final_state === branchId));
+  const entropy = probabilityTree.total_entropy != null ? probabilityTree.total_entropy.toFixed(3) : '—';
+  const prob = branch && branch.cumulative_probability != null ? branch.cumulative_probability.toFixed(3) : '—';
+  const finalState = branch && branch.final_state ? branch.final_state : branchId;
+  return `<div class="row">
+    <span style="color:var(--magenta-venom)">${branchId}</span>
+    <br><span style="color:var(--text-dim);font-size:8px;">root: ${probabilityTree.root_state || '—'} | entropy: ${entropy}</span>
+    <br><span style="color:var(--text-dim);font-size:8px;">P: ${prob} → ${finalState}</span>
+  </div>`;
+}
+
+function renderEngagementTimingHtml() {
+  const hint = formatTimingHint(probabilityTimingHint);
+  if (!hint) {
+    return '<span class="prob-empty">Awaiting timing_hint from mine-prospect or probability websocket events.</span>';
+  }
+  return hint;
+}
+
+function renderProbabilityApprovalsHtml() {
+  const pending = probabilitySeedQueue.filter(s => s.status === 'pending');
+  if (!pending.length) {
+    return '<div style="font-size:8px;color:var(--text-dim);">No probability seed proposals pending approval.</div>';
+  }
+  return pending.map(s => `
+    <div class="knife-item">
+      <span class="knife-name">Seed: ${s.vein_id || s.id}</span>
+      <span class="knife-status status-WARN">PENDING</span>
+    </div>
+    <div style="font-size:8px;color:var(--text-dim);margin:2px 0 6px 8px;">${String(s.action || '').substring(0, 60)}</div>
+    <div style="display:flex; gap:4px; margin-bottom:8px;">
+      <button style="flex:1; background:rgba(0,255,100,0.1); border:1px solid var(--acid-green); color:var(--acid-green); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('approve', { target: '${s.id}' })">APPROVE</button>
+      <button style="flex:1; background:rgba(255,0,50,0.1); border:1px solid var(--blood-fresh); color:var(--blood-fresh); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('deny', { target: '${s.id}' })">DENY</button>
+    </div>
+  `).join('');
+}
+
+function runProbabilityMine() {
+  const domainEl = document.getElementById('prob-domain');
+  const targetEl = document.getElementById('prob-target');
+  const domain = domainEl ? domainEl.value.trim() : '';
+  const target = targetEl ? targetEl.value.trim() : '';
+  if (!domain) {
+    addEvent('Mine domain required (e.g., vulnerability)', 'err');
+    return;
+  }
+  sendCmd('mine_probability', { domain, target: target || undefined });
+}
+
+function proposeSeedForVein(veinId) {
+  if (!veinId) return;
+  sendCmd('seed_propose', { vein_id: veinId, target: veinId });
 }
 
 function registerModelFromForm() {
@@ -2048,16 +2362,8 @@ function renderLeftPanel() {
   } else if (leftTab === 'approvals') {
     body.innerHTML = `
       <div style="margin-bottom:8px; color:var(--blood-fresh); font-size:9px;">// PENDING APPROVALS</div>
-      <div style="font-size:8px; color:var(--text-dim); margin-bottom:8px;">All destructive actions require human consent</div>
-      <div class="knife-item">
-        <span class="knife-name">Swarm: example.com</span>
-        <span class="knife-status status-WARN">PENDING</span>
-      </div>
-      <div style="display:flex; gap:4px; margin-top:4px;">
-        <button style="flex:1; background:rgba(0,255,100,0.1); border:1px solid var(--acid-green); color:var(--acid-green); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('approve', {id:'swarm-1'})">APPROVE</button>
-        <button style="flex:1; background:rgba(255,0,50,0.1); border:1px solid var(--blood-fresh); color:var(--blood-fresh); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('deny', {id:'swarm-1'})">DENY</button>
-        <button style="flex:1; background:rgba(255,170,0,0.1); border:1px solid var(--toxic-orange); color:var(--toxic-orange); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('dry_dummy', {target:'example.com'})">DRY</button>
-      </div>
+      <div style="font-size:8px; color:var(--text-dim); margin-bottom:8px;">Probability seeds and destructive actions require human consent</div>
+      <div id="approval-seed-list">${renderProbabilityApprovalsHtml()}</div>
     `;
   } else if (leftTab === 'integrations') {
     body.innerHTML = `
