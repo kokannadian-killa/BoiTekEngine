@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use serde::{Serialize, Deserialize};
 use anyhow::{Result, anyhow};
-use log::{info, warn, error};
+use log::{info, warn};
 use chrono::Utc;
 
 /// A personality — a complete behavioral phenotype that can be hot-swapped.
@@ -126,6 +126,16 @@ pub struct MetamorphosisRecord {
     pub success: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HotSwapResult {
+    pub record: MetamorphosisRecord,
+    pub personality_id: String,
+    pub phenotype: String,
+    pub strategy_weights: HashMap<String, f64>,
+    pub risk_tolerance: f64,
+    pub creativity_factor: f64,
+}
+
 impl ChrysalisProtocol {
     pub fn new() -> Self {
         let mut personalities = HashMap::new();
@@ -227,6 +237,46 @@ impl ChrysalisProtocol {
             record.from_personality, record.to_personality, record.duration_ms, trigger);
 
         Ok(record)
+    }
+
+    pub async fn hot_swap(&self, target_personality_id: &str, trigger: &str) -> Result<HotSwapResult> {
+        let record = self.metamorphose(target_personality_id, trigger).await?;
+        let active = self
+            .active()
+            .await
+            .ok_or_else(|| anyhow!("Hot-swap completed but active personality missing"))?;
+        Ok(HotSwapResult {
+            record,
+            personality_id: active.id.clone(),
+            phenotype: format!("{:?}", active.phenotype),
+            strategy_weights: active.strategy_weights.clone(),
+            risk_tolerance: active.risk_tolerance,
+            creativity_factor: active.creativity_factor,
+        })
+    }
+
+    pub async fn auto_hot_swap(&self, metrics: &HashMap<String, f64>) -> Result<Option<HotSwapResult>> {
+        if let Some(target_id) = self.sense_environmental_stress(metrics).await {
+            Ok(Some(self.hot_swap(&target_id, "environmental_stress").await?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub async fn resolve_personality_id(&self, name_or_id: &str) -> Option<String> {
+        let key = name_or_id.to_lowercase();
+        let personalities = self.personalities.read().await;
+        if personalities.contains_key(name_or_id) {
+            return Some(name_or_id.to_string());
+        }
+        let prefixed = format!("personality-{}", key);
+        if personalities.contains_key(&prefixed) {
+            return Some(prefixed);
+        }
+        personalities
+            .values()
+            .find(|p| p.name.eq_ignore_ascii_case(&key))
+            .map(|p| p.id.clone())
     }
 
     /// Auto-detect if metamorphosis is needed based on environmental stress.

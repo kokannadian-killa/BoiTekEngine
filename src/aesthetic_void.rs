@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use serde::{Serialize, Deserialize};
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use log::{info, debug, warn};
 use chrono::Utc;
 use rand::{thread_rng, Rng};
@@ -95,6 +95,9 @@ pub enum ArtType {
     Epic,         // Long-form narrative from campaign history
 }
 
+/// Minimum beauty for forge acceptance (Integrator graft proof CP-50).
+pub const FORGE_BEAUTY_THRESHOLD: f64 = 0.70;
+
 /// The Aesthetic Void — beauty-driven optimization engine.
 pub struct AestheticVoid {
     gallery: Arc<RwLock<Vec<MachineArt>>>,
@@ -167,6 +170,36 @@ impl AestheticVoid {
         }
 
         Ok(verdict_struct)
+    }
+
+    pub async fn forge_gate(&self, target: &str, code: &str) -> Result<AestheticVerdict> {
+        let verdict = self.judge(target, SubjectType::CodeModule, code).await?;
+        if verdict.overall_beauty < FORGE_BEAUTY_THRESHOLD {
+            return Err(anyhow!(
+                "Forge rejected: {:?} ({:.2})",
+                verdict.verdict,
+                verdict.overall_beauty
+            ));
+        }
+        Ok(verdict)
+    }
+
+    pub fn is_forge_acceptable(verdict: &AestheticVerdict) -> bool {
+        verdict.overall_beauty >= FORGE_BEAUTY_THRESHOLD
+            && !matches!(verdict.verdict, AestheticJudgment::Ugly | AestheticJudgment::Grotesque)
+    }
+
+    pub fn parse_subject_type(raw: &str) -> SubjectType {
+        match raw {
+            "Algorithm" | "algorithm" => SubjectType::Algorithm,
+            "AttackChain" | "attack" => SubjectType::AttackChain,
+            "DefenseStrategy" | "defense" => SubjectType::DefenseStrategy,
+            "DataStructure" | "data" => SubjectType::DataStructure,
+            "NetworkPattern" | "network" => SubjectType::NetworkPattern,
+            "Hypothesis" | "hypothesis" => SubjectType::Hypothesis,
+            "Poem" | "poem" => SubjectType::Poem,
+            _ => SubjectType::CodeModule,
+        }
     }
 
     /// Measure elegance: Kolmogorov complexity proxy (shorter = more elegant for same function)

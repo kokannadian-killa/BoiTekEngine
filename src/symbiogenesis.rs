@@ -13,7 +13,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use serde::{Serialize, Deserialize};
 use anyhow::{Result, anyhow};
-use log::{info, warn, debug};
+use log::{info, warn};
+use serde_json::json;
 use chrono::Utc;
 use sha2::Digest;
 
@@ -64,6 +65,17 @@ pub struct FusionEvent {
     pub insights_generated: Vec<String>,
     pub hybrid_state_hash: String,    // Fingerprint of the merged consciousness
     pub success: bool,
+}
+
+/// Mesh snapshot for symbiosis WS events (Integrator graft proof CP-50).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SymbioMeshStatus {
+    pub partner_count: usize,
+    pub fused_count: usize,
+    pub drifting_count: usize,
+    pub total_fusions: usize,
+    pub hybrid_memory_entries: usize,
+    pub partners: Vec<SymbioticPartner>,
 }
 
 /// The Symbiogenesis Protocol — universal merger engine.
@@ -247,5 +259,55 @@ impl SymbiogenesisProtocol {
 
     pub async fn hybrid_memory(&self) -> HashMap<String, String> {
         self.hybrid_knowledge.read().await.clone()
+    }
+
+    pub async fn mesh_status(&self) -> SymbioMeshStatus {
+        let partners: Vec<SymbioticPartner> = self.partners.read().await.values().cloned().collect();
+        SymbioMeshStatus {
+            partner_count: partners.len(),
+            fused_count: partners.iter().filter(|p| matches!(p.status, PartnerStatus::Fused)).count(),
+            drifting_count: partners.iter().filter(|p| matches!(p.status, PartnerStatus::Drifting)).count(),
+            total_fusions: self.fusion_history.read().await.len(),
+            hybrid_memory_entries: self.hybrid_knowledge.read().await.len(),
+            partners,
+        }
+    }
+
+    pub fn mesh_ws_payload(status: &SymbioMeshStatus) -> serde_json::Value {
+        json!({
+            "event": "symbio_mesh",
+            "partner_count": status.partner_count,
+            "fused_count": status.fused_count,
+            "drifting_count": status.drifting_count,
+            "total_fusions": status.total_fusions,
+            "hybrid_memory_entries": status.hybrid_memory_entries,
+            "partners": status.partners,
+        })
+    }
+
+    pub fn fusion_ws_payload(event: &FusionEvent, partner: &SymbioticPartner) -> serde_json::Value {
+        json!({
+            "event": "symbio_fusion",
+            "fusion_id": event.id,
+            "partner_id": partner.id,
+            "partner_name": partner.name,
+            "insights": event.insights_generated,
+            "knowledge_bytes": event.knowledge_transferred,
+            "trust_score": partner.trust_score,
+            "hybrid_state_hash": event.hybrid_state_hash,
+        })
+    }
+
+    pub fn parse_partner_type(raw: &str) -> PartnerType {
+        match raw.to_lowercase().as_str() {
+            "aiinstance" | "ai" => PartnerType::AiInstance,
+            "biologicalbci" | "bci" => PartnerType::BiologicalBci,
+            "fungalnetwork" | "fungal" => PartnerType::FungalNetwork,
+            "dnastorage" | "dna" => PartnerType::DnaStorage,
+            "smartcity" | "city" => PartnerType::SmartCity,
+            "powergrid" | "grid" => PartnerType::PowerGrid,
+            "satelliteconst" | "satellite" => PartnerType::SatelliteConst,
+            _ => PartnerType::GenericApi,
+        }
     }
 }

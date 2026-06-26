@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use serde::{Serialize, Deserialize};
-use anyhow::Result;
-use log::{info, debug, warn};
+use anyhow::{Result, anyhow};
+use log::{info, warn};
 use chrono::Utc;
 use rand::{thread_rng, Rng};
 
@@ -83,6 +83,17 @@ pub struct ResonanceEvent {
     pub prediction: String,     // What the organism predicts will follow
 }
 
+/// Ingest proof payload for noosphere-ingest CLI (Integrator graft proof CP-49).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IngestResult {
+    pub signal: PlanetarySignal,
+    pub signals_before: usize,
+    pub signals_after: usize,
+    pub resonances_before: usize,
+    pub resonances_after: usize,
+    pub node_delta: usize,
+}
+
 /// The Noospheric Cortex — planetary intuition engine.
 pub struct NoosphericCortex {
     signals: Arc<RwLock<Vec<PlanetarySignal>>>,
@@ -99,6 +110,91 @@ impl NoosphericCortex {
             max_signals: 10000,
             correlation_window_hours: 72,
         }
+    }
+
+    pub fn parse_domain(domain: &str) -> Result<SignalDomain> {
+        match domain.to_lowercase().as_str() {
+            "cyber" | "cyberthreat" | "cve" => Ok(SignalDomain::CyberThreat),
+            "financial" | "market" | "finance" => Ok(SignalDomain::FinancialPulse),
+            "geopolitical" | "geo" => Ok(SignalDomain::Geopolitical),
+            "seismic" => Ok(SignalDomain::Seismic),
+            "solar" => Ok(SignalDomain::Solar),
+            "social" | "socialtide" => Ok(SignalDomain::SocialTide),
+            "power" | "grid" | "powergrid" => Ok(SignalDomain::PowerGrid),
+            "satellite" => Ok(SignalDomain::Satellite),
+            other => Err(anyhow!("Unknown noosphere domain '{}'", other)),
+        }
+    }
+
+    pub async fn ingest_cli(
+        &self,
+        domain: &str,
+        source: &str,
+        payload: &str,
+        intensity: f64,
+    ) -> Result<IngestResult> {
+        let signal_domain = Self::parse_domain(domain)?;
+        let signals_before = self.signals.read().await.len();
+        let resonances_before = self.resonances.read().await.len();
+        let signal = self.ingest(signal_domain, source, intensity, payload).await?;
+        let signals_after = self.signals.read().await.len();
+        let resonances_after = self.resonances.read().await.len();
+        Ok(IngestResult {
+            signal,
+            signals_before,
+            signals_after,
+            resonances_before,
+            resonances_after,
+            node_delta: signals_after.saturating_sub(signals_before),
+        })
+    }
+
+    pub async fn feed_learner_batch(
+        &self,
+        entries: &[(String, String)],
+    ) -> Result<IngestResult> {
+        if entries.is_empty() {
+            return Err(anyhow!("learner feed requires at least one entry"));
+        }
+        let signals_before = self.signals.read().await.len();
+        let resonances_before = self.resonances.read().await.len();
+        let mut last_signal = None;
+        for (category, pattern) in entries {
+            let domain = match category.to_lowercase().as_str() {
+                "finance" | "market" => SignalDomain::FinancialPulse,
+                "social" | "sentiment" => SignalDomain::SocialTide,
+                "infrastructure" | "network" => SignalDomain::PowerGrid,
+                _ => SignalDomain::CyberThreat,
+            };
+            let intensity = (pattern.len() as f64 / 500.0).clamp(0.1, 1.0);
+            last_signal = Some(
+                self.ingest(domain, "autonomous_learner", intensity, pattern)
+                    .await?,
+            );
+        }
+        let signals_after = self.signals.read().await.len();
+        let resonances_after = self.resonances.read().await.len();
+        Ok(IngestResult {
+            signal: last_signal.unwrap(),
+            signals_before,
+            signals_after,
+            resonances_before,
+            resonances_after,
+            node_delta: signals_after.saturating_sub(signals_before),
+        })
+    }
+
+    pub fn format_ingest_cli(result: &IngestResult) -> String {
+        format!(
+            "noosphere-ingest OK | signals {}→{} (Δ{}) | resonances {}→{} | {} {:.2}",
+            result.signals_before,
+            result.signals_after,
+            result.node_delta,
+            result.resonances_before,
+            result.resonances_after,
+            result.signal.domain.as_str(),
+            result.signal.intensity
+        )
     }
 
     /// Ingest a planetary signal into the sensorium.

@@ -42,12 +42,32 @@ pub struct MerkleNode {
     pub children: Vec<String>, // Thought IDs that depend on this one
 }
 
+/// Result of vault_commit → inscribe (Integrator graft proof CP-48).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultCommitResult {
+    pub hash: String,
+    pub depth: u64,
+    pub parent_hash: Option<String>,
+    pub domain: String,
+    pub confidence: f64,
+}
+
+/// Causal trace report for `causal_trace` CLI (Integrator graft proof CP-48).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CausalTraceReport {
+    pub query: String,
+    pub resolved_hash: String,
+    pub lineage: Vec<CausalThought>,
+    pub stats: AkashicStats,
+}
+
 /// The Akashic Ledger — immutable causal archaeology.
 pub struct AkashicLedger {
     nodes: Arc<RwLock<HashMap<String, MerkleNode>>>,
     genesis_hash: Arc<RwLock<Option<String>>>,
     tips: Arc<RwLock<Vec<String>>>, // Latest thoughts (no children yet)
     graft_cache: Arc<RwLock<HashMap<String, Vec<CausalThought>>>>, // Cached lineage grafts
+    last_vault_tip: Arc<RwLock<Option<String>>>,
 }
 
 impl AkashicLedger {
@@ -57,7 +77,110 @@ impl AkashicLedger {
             genesis_hash: Arc::new(RwLock::new(None)),
             tips: Arc::new(RwLock::new(Vec::new())),
             graft_cache: Arc::new(RwLock::new(HashMap::new())),
+            last_vault_tip: Arc::new(RwLock::new(None)),
         }
+    }
+
+    /// Vault pipeline: chain each commit to the prior vault tip before inscribing.
+    pub async fn inscribe_vault_commit(
+        &self,
+        actor: &str,
+        action: &str,
+        payload: &str,
+        confidence: f64,
+    ) -> Result<VaultCommitResult> {
+        let parent = self.last_vault_tip.read().await.clone();
+        let parents = parent.clone().map(|p| vec![p]).unwrap_or_default();
+        let hash = self
+            .inscribe(actor, action, payload, "vault", confidence, parents)
+            .await?;
+        *self.last_vault_tip.write().await = Some(hash.clone());
+        let depth = self.get_thought(&hash).await.map(|t| t.depth).unwrap_or(0);
+        Ok(VaultCommitResult {
+            hash,
+            depth,
+            parent_hash: parent,
+            domain: "vault".to_string(),
+            confidence,
+        })
+    }
+
+    pub async fn resolve_hash(&self, query: &str) -> Result<String> {
+        if query.is_empty() {
+            return Err(anyhow!("causal_trace requires a hash or prefix"));
+        }
+        let nodes = self.nodes.read().await;
+        if nodes.contains_key(query) {
+            return Ok(query.to_string());
+        }
+        let matches: Vec<String> = nodes
+            .keys()
+            .filter(|h| h.starts_with(query))
+            .cloned()
+            .collect();
+        match matches.len() {
+            0 => {
+                if let Some(tip) = self.last_vault_tip.read().await.clone() {
+                    if tip.starts_with(query) {
+                        return Ok(tip);
+                    }
+                }
+                Err(anyhow!("No Akashic thought matches prefix '{}'", query))
+            }
+            1 => Ok(matches[0].clone()),
+            _ => Err(anyhow!(
+                "Ambiguous hash prefix '{}' ({} matches)",
+                query,
+                matches.len()
+            )),
+        }
+    }
+
+    pub async fn causal_trace(&self, hash_query: &str) -> Result<CausalTraceReport> {
+        let resolved = self.resolve_hash(hash_query).await?;
+        let lineage = self.excavate_lineage(&resolved).await?;
+        let stats = self.stats().await;
+        Ok(CausalTraceReport {
+            query: hash_query.to_string(),
+            resolved_hash: resolved,
+            lineage,
+            stats,
+        })
+    }
+
+    pub fn format_causal_trace_cli(report: &CausalTraceReport) -> String {
+        let mut out = String::new();
+        out.push_str("=== AKASHIC CAUSAL TRACE ===\n");
+        out.push_str(&format!("Query: {}\n", report.query));
+        out.push_str(&format!(
+            "Resolved: {}…\n",
+            &report.resolved_hash[..report.resolved_hash.len().min(16)]
+        ));
+        out.push_str(&format!(
+            "Ledger: {} thoughts | depth {} | {} domains | {} tips\n",
+            report.stats.total_thoughts,
+            report.stats.max_depth,
+            report.stats.unique_domains,
+            report.stats.active_tips
+        ));
+        if let Some(genesis) = &report.stats.genesis_hash {
+            out.push_str(&format!(
+                "Genesis: {}…\n",
+                &genesis[..genesis.len().min(16)]
+            ));
+        }
+        out.push_str(&format!("Lineage ({} steps):\n", report.lineage.len()));
+        for (i, thought) in report.lineage.iter().enumerate() {
+            out.push_str(&format!(
+                "  [{:02}] depth={} actor={} action={} conf={:.2}\n",
+                i + 1,
+                thought.depth,
+                thought.actor,
+                thought.action,
+                thought.confidence
+            ));
+        }
+        out
     }
 
     /// Inscribe a new thought into the ledger. Returns its causal hash.
@@ -224,8 +347,10 @@ impl AkashicLedger {
             hasher.update(grafted_thought.payload.as_bytes());
             let hash = format!("{:x}", hasher.finalize());
 
-            previous_hash = hash.clone();
-            grafted.push(grafted_thought);
+            let mut final_thought = grafted_thought;
+            final_thought.hash = hash.clone();
+            previous_hash = hash;
+            grafted.push(final_thought);
         }
 
         // Cache the graft
@@ -294,7 +419,7 @@ impl AkashicLedger {
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AkashicStats {
     pub total_thoughts: usize,
     pub genesis_hash: Option<String>,

@@ -15,6 +15,10 @@ use crate::dreaming_engine::DreamingEngine;
 use crate::hardware_interface::HardwareInterface;
 use crate::the_vault::TheVault;
 use crate::swarm::SwarmController;
+use crate::swarm::scribe::{engagement_pack_ws_payload, AuditCompleteEvent, ScribeBot};
+use crate::report_generator::EngagementPackResult;
+use crate::backup_engine::BackupEngine;
+use futures::future::join_all;
 use crate::knowledge_taxonomy::KnowledgeTaxonomy;
 use crate::approval_gate::ApprovalGate;
 use crate::patch_engine::PatchEngine;
@@ -83,6 +87,7 @@ pub struct Biomind {
     approval_gate: ApprovalGate,
     patch_engine: PatchEngine,
     report_gen: ReportGenerator,
+    scribe: ScribeBot,
     prospector: ClientProspector,
     dry_test: DryTest,
     learner: AutonomousLearner,
@@ -111,10 +116,11 @@ pub struct Biomind {
     mythogenesis: MythogenesisEngine,
     liminal: LiminalInterface,
     start_time: Instant,
+    event_tx: broadcast::Sender<String>,
 }
 
 impl Biomind {
-    pub async fn new(config: Config) -> Result<Self> {
+    pub async fn new(config: Config, event_tx: broadcast::Sender<String>) -> Result<Self> {
         info!("AWAKENING BIOTEKENGINE ORGANISM...");
 
         let genesis = GenesisKernel::new(&config);
@@ -132,6 +138,7 @@ impl Biomind {
         let approval_gate = ApprovalGate::new();
         let patch_engine = PatchEngine::new(&config);
         let report_gen = ReportGenerator::new(&config);
+        let scribe = ScribeBot::new(&config);
         let prospector = ClientProspector::new(taxonomy.clone());
         let dry_test = DryTest::new(&config);
         let learner = AutonomousLearner::new(&config, taxonomy.clone(), ai.clone());
@@ -169,13 +176,112 @@ impl Biomind {
         Ok(Biomind {
             config, genesis, cortex, quantum, ai, aether, healer,
             forge, dreamer, hardware, vault, swarm, taxonomy,
-            approval_gate, patch_engine, report_gen, prospector,
+            approval_gate, patch_engine, report_gen, scribe, prospector,
             dry_test, learner, holo, vault_memory, bloom, superposition,
             crypt, predictor, pattern_recognizer, models, lab_forge, gui_layout, pos_audit, rbac, search_index,
             metrics_exporter, webhook_dispatcher, alerting,
             akashic, noosphere, chrysalis, symbiogenesis, aesthetic_void, probability_mining, mythogenesis, liminal,
             start_time: Instant::now(),
+            event_tx,
         })
+    }
+
+    fn emit_ws(&self, event_type: &str, data: serde_json::Value) {
+        self.emit_typed(event_type, data);
+    }
+
+    fn emit_typed(&self, event_type: &str, data: serde_json::Value) {
+        let msg = json!({ "type": event_type, "data": data }).to_string();
+        let _ = self.event_tx.send(msg);
+    }
+
+    fn emit_gui_layout_snapshot(&self) {
+        if let Ok(layout) = self.gui_layout.snapshot() {
+            self.emit_typed("gui_layout_snapshot", layout);
+        }
+    }
+
+    fn finish_audit(&self, engagement_id: &str) -> EngagementPackResult {
+        let findings = self.cortex.get_all_findings();
+        let pack = self.scribe.handle_audit_complete(AuditCompleteEvent {
+            engagement_id: engagement_id.to_string(),
+            findings: &findings,
+            cortex: &self.cortex,
+        });
+        let mut payload = engagement_pack_ws_payload(&pack);
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("report".to_string(), json!(pack.assessment));
+            obj.insert("path".to_string(), json!(pack.assessment_path));
+            obj.insert("length".to_string(), json!(pack.assessment.len()));
+        }
+        self.emit_typed("audit_report_ready", payload);
+        pack
+    }
+
+    fn emit_swarm_data_progress(
+        &self,
+        phase: &str,
+        tasks_done: usize,
+        tasks_total: usize,
+        findings_count: usize,
+        output_bytes: usize,
+    ) {
+        self.emit_typed(
+            "swarm_data_progress",
+            json!({
+                "phase": phase,
+                "tasks_done": tasks_done,
+                "tasks_total": tasks_total,
+                "findings_count": findings_count,
+                "output_bytes": output_bytes,
+            }),
+        );
+    }
+
+    async fn execute_swarm_tasks(&self, tasks: Vec<SwarmTask>) -> Vec<TaskResult> {
+        if tasks.is_empty() {
+            return Vec::new();
+        }
+        join_all(tasks.into_iter().map(TaskExecutor::execute)).await
+    }
+
+    async fn ingest_findings_from_result(
+        &mut self,
+        result: &TaskResult,
+        source: &str,
+    ) -> Vec<crate::hypergraph_cortex::Finding> {
+        let mut ingested = Vec::new();
+        for finding in &result.findings {
+            let filtered = self.quantum.filter_finding(finding);
+            if filtered.confidence >= 0.7 {
+                self.cortex.add_finding(&filtered).ok();
+                let _ = self.index_finding(&filtered).await;
+                self.taxonomy.store_pattern(&filtered).ok();
+                let _ = self.webhook_dispatcher.dispatch(WebhookEvent::FindingDiscovered {
+                    finding_id: filtered.id.clone(),
+                    target: filtered.target.clone(),
+                    severity: format!("{:?}", filtered.severity),
+                    title: filtered.title.clone(),
+                    description: filtered.description.clone(),
+                    confidence: filtered.confidence,
+                }).await;
+                if matches!(
+                    filtered.severity,
+                    crate::hypergraph_cortex::Severity::Critical | crate::hypergraph_cortex::Severity::High
+                ) {
+                    let _ = self.alerting.send(Alert::new(
+                        AlertSeverity::Critical,
+                        source,
+                        &filtered.title,
+                        &filtered.description,
+                    )).await;
+                }
+                ingested.push(filtered);
+            } else if filtered.confidence > 0.0 {
+                self.superposition.hold(&filtered.title, filtered.confidence);
+            }
+        }
+        ingested
     }
 
     /// The main actor loop. Processes one command at a time. No races. No deadlocks.
@@ -206,6 +312,7 @@ impl Biomind {
                     let _ = self.lab_forge.build(template.id, template.name);
                 }
                 let _ = self.gui_layout.default_layout();
+                self.emit_layout_snapshot();
                 self.vault.audit("genesis", "scope_init", &scope).await.ok();
                 BiomindResponse::Success(format!("Scope loaded: {} targets | {} lab seeds", scope.lines().count(), self.lab_forge.active_labs().len()))
             }
@@ -250,13 +357,10 @@ impl Biomind {
                     Err(e) => return BiomindResponse::Error(format!("Forge failed: {}", e)),
                 };
 
-                let mut all_findings = Vec::new();
-                for (i, tool) in tools.iter().enumerate() {
-                    let peer_ids: Vec<_> = self.holo.peers.keys().copied().collect();
-                    if let Some(pid) = peer_ids.get(i % peer_ids.len().max(1)) {
-                        let _ = self.holo.set_peer_state(*pid, PeerState::Processing);
-                    }
-                    let task = SwarmTask {
+                let tasks: Vec<SwarmTask> = tools
+                    .iter()
+                    .enumerate()
+                    .map(|(i, tool)| SwarmTask {
                         id: format!("swarm-{}-{}", target, i),
                         task_type: TaskType::HttpProbe,
                         target: target.clone(),
@@ -265,40 +369,36 @@ impl Biomind {
                         dry_run: false,
                         requires_approval: true,
                         created_at: Utc::now().to_rfc3339(),
-                    };
-
-                    let result = TaskExecutor::execute(task).await;
-
-                    for finding in &result.findings {
-                        let filtered = self.quantum.filter_finding(finding);
-                        if filtered.confidence >= 0.7 {
-                            self.cortex.add_finding(&filtered).ok();
-                        let _ = self.index_finding(&filtered).await;
-                        let _ = self.webhook_dispatcher.dispatch(WebhookEvent::FindingDiscovered {
-                            finding_id: filtered.id.clone(),
-                            target: filtered.target.clone(),
-                            severity: format!("{:?}", filtered.severity),
-                            title: filtered.title.clone(),
-                            description: filtered.description.clone(),
-                            confidence: filtered.confidence,
-                        }).await;
-                        if matches!(filtered.severity, crate::hypergraph_cortex::Severity::Critical | crate::hypergraph_cortex::Severity::High) {
-                            let _ = self.alerting.send(Alert::new(
-                                AlertSeverity::Critical,
-                                "swarm",
-                                &filtered.title,
-                                &filtered.description,
-                            )).await;
-                        }
-                            all_findings.push(filtered.clone());
-                        } else if filtered.confidence > 0.0 {
-                            self.superposition.hold(&filtered.title, filtered.confidence);
-                        }
+                    })
+                    .collect();
+                let total = tasks.len();
+                let peer_ids: Vec<_> = self.holo.peers.keys().copied().collect();
+                for (i, _) in tasks.iter().enumerate() {
+                    if let Some(pid) = peer_ids.get(i % peer_ids.len().max(1)) {
+                        let _ = self.holo.set_peer_state(*pid, PeerState::Processing);
                     }
+                }
 
-                    self.aether.broadcast(&format!("Task {}: {} findings | {}",
-                        result.task_id, result.findings.len(),
-                        if result.success { "OK" } else { "FAIL" }));
+                let results = self.execute_swarm_tasks(tasks).await;
+                let mut all_findings = Vec::new();
+                let mut output_bytes = 0usize;
+                for (i, result) in results.into_iter().enumerate() {
+                    output_bytes += result.stdout.len() + result.stderr.len();
+                    let batch = self.ingest_findings_from_result(&result, "swarm").await;
+                    all_findings.extend(batch);
+                    self.emit_swarm_data_progress(
+                        "execute",
+                        i + 1,
+                        total,
+                        all_findings.len(),
+                        output_bytes,
+                    );
+                    self.aether.broadcast(&format!(
+                        "Task {}: {} findings | {}",
+                        result.task_id,
+                        result.findings.len(),
+                        if result.success { "OK" } else { "FAIL" }
+                    ));
                 }
 
                 for (_, peer) in self.holo.peers.iter_mut() {
@@ -309,22 +409,43 @@ impl Biomind {
 
                 let audit_msg = format!("{} findings against {}", all_findings.len(), target);
                 self.vault_commit("swarm", "attack_campaign", &audit_msg).await;
-                let findings = self.cortex.get_all_findings();
-                let report = self.report_gen.generate(&findings, &self.cortex);
-                let _ = self.vault_commit("scribe", "post_audit_report", &report).await;
-                BiomindResponse::Findings(all_findings)
+                let engagement_id = format!("swarm_{}", target.replace('.', "_"));
+                let pack = self.finish_audit(&engagement_id);
+                let _ = self.vault_commit("scribe", "post_audit_report", &pack.assessment).await;
+                BiomindResponse::ReportGenerated(pack.assessment)
             }
 
             BiomindCommand::Heal => {
-                self.aether.broadcast("HEALER SCANNING ORGANISM — BIRTHING NEW PEERS...");
+                self.aether.broadcast("HEALER SCANNING ORGANISM — SHARD ABSORPTION + PEER BIRTH...");
                 let health = self.healer.scan_health();
+                let peer_ids: Vec<_> = self.holo.peers.keys().copied().collect();
+                if peer_ids.len() >= 2 {
+                    let dying = peer_ids[0];
+                    let survivor = peer_ids[1];
+                    if self.holo.absorb_peer(dying, survivor).is_ok() {
+                        self.emit_ws(
+                            "holo_shard_absorbed",
+                            json!({
+                                "dying_peer": dying.to_string(),
+                                "survivor_peer": survivor.to_string(),
+                                "wave_tier": self.holo.wave_tier,
+                            }),
+                        );
+                    }
+                }
                 let born = 3usize;
                 for i in 0..born {
                     let pid = self.holo.add_peer(format!("HEAL-{:03}", i), self.holo.wave_tier);
                     let _ = self.holo.set_peer_state(pid, PeerState::Idle);
                 }
-                self.vault.audit("healer", "peer_birth", &format!("{} peers born (no revival)", born)).await.ok();
-                BiomindResponse::Success(format!("Health: {} | Born: {} new holo peers", health, born))
+                self.vault.audit("healer", "peer_birth", &format!("{} peers born after shard absorption", born)).await.ok();
+                BiomindResponse::Success(format!(
+                    "Health: {} | {} holo peers (wave {} = {} max tier)",
+                    health,
+                    self.holo.peers.len(),
+                    self.holo.wave_tier,
+                    SwarmScaler::wave_size(self.holo.wave_tier)
+                ))
             }
 
             BiomindCommand::Speak { prompt } => {
@@ -340,10 +461,11 @@ impl Biomind {
 
             BiomindCommand::GenerateReport => {
                 self.aether.broadcast("GENERATING SECURITY ASSESSMENT REPORT...");
+                let engagement_id = chrono::Utc::now().format("%Y%m%d_%H%M%S").to_string();
+                let pack = self.finish_audit(&engagement_id);
                 let findings = self.cortex.get_all_findings();
-                let report = self.report_gen.generate(&findings, &self.cortex);
                 self.vault.audit("report", "generated", &format!("{} findings included", findings.len())).await.ok();
-                BiomindResponse::ReportGenerated(report)
+                BiomindResponse::ReportGenerated(pack.assessment)
             }
 
             BiomindCommand::GeneratePatches => {
@@ -426,9 +548,13 @@ impl Biomind {
                     results.push(TaskExecutor::execute(task).await);
                 }
                 let total_findings: usize = results.iter().map(|r| r.findings.len()).sum();
-                let findings = self.cortex.get_all_findings();
-                let report = self.report_gen.generate(&findings, &self.cortex);
-                let _ = self.vault_commit("scribe", "dry_all_report", &report).await;
+                for result in &results {
+                    let _ = self.ingest_findings_from_result(result, "dry_all").await;
+                }
+                self.emit_swarm_data_progress("dry_all", results.len(), results.len(), total_findings, 0);
+                let engagement_id = format!("dry_all_{}", chrono::Utc::now().format("%Y%m%d_%H%M%S"));
+                let pack = self.finish_audit(&engagement_id);
+                let _ = self.vault_commit("scribe", "dry_all_report", &pack.assessment).await;
                 self.vault.audit("dry_test", "all_tests", &format!("{} findings from {} tests", total_findings, results.len())).await.ok();
                 BiomindResponse::Success(format!("{} dry tests completed. {} synthetic findings for training.", results.len(), total_findings))
             }
@@ -438,6 +564,14 @@ impl Biomind {
                 let result = self.learner.run_cycle().await;
                 let patterns = self.pattern_recognizer.extract_from_hypergraph(&self.cortex);
                 self.vault.audit("learner", "autonomous_cycle", &result).await.ok();
+                self.emit_ws(
+                    "learn_result",
+                    json!({
+                        "message": result,
+                        "patterns": patterns.len(),
+                        "cortex_nodes": self.cortex.node_count(),
+                    }),
+                );
                 BiomindResponse::Success(format!("{} | {} patterns extracted", result, patterns.len()))
             }
 
@@ -498,10 +632,26 @@ impl Biomind {
             BiomindCommand::RegisterModel { path, name } => {
                 match self.models.register(Path::new(&path)) {
                     Ok(model) => {
-                        if let Some(label) = name {
-                            info!("Model registered as {}", label);
-                        }
-                        BiomindResponse::Success(format!("Model registered: {} ({})", model.name, model.sha256[..12].to_string()))
+                        let display_name = name.unwrap_or_else(|| model.name.clone());
+                        self.emit_ws(
+                            "register_model_result",
+                            json!({ "name": display_name, "path": path, "sha256": &model.sha256[..12] }),
+                        );
+                        let models = self.models.list();
+                        self.emit_ws(
+                            "model_list",
+                            json!({
+                                "models": models.iter().map(|m| json!({
+                                    "name": m.name,
+                                    "path": m.path.display().to_string(),
+                                })).collect::<Vec<_>>()
+                            }),
+                        );
+                        BiomindResponse::Success(format!(
+                            "Model registered: {} ({})",
+                            model.name,
+                            model.sha256[..12].to_string()
+                        ))
                     }
                     Err(e) => BiomindResponse::Error(format!("Model registration failed: {}", e)),
                 }
@@ -509,14 +659,42 @@ impl Biomind {
 
             BiomindCommand::ListModels => {
                 let models = self.models.list();
+                self.emit_ws(
+                    "model_list",
+                    json!({
+                        "models": models.iter().map(|m| json!({
+                            "name": m.name,
+                            "path": m.path.display().to_string(),
+                        })).collect::<Vec<_>>()
+                    }),
+                );
                 let list: Vec<String> = models.iter().map(|m| format!("{} [{}]", m.name, m.path.display())).collect();
                 BiomindResponse::Success(format!("{} models: {}", models.len(), list.join(", ")))
             }
 
             BiomindCommand::LabBuild { template_id, name } => {
-                match self.lab_forge.build(&template_id, name) {
+                match self.lab_forge.build(&template_id, name.clone()) {
                     Ok(id) => {
-                        let _ = self.gui_layout.add_tab(&format!("LAB-{}", &id.to_string()[..8]), "dry_panel", "flask", 10);
+                        let tab = self.gui_layout.add_tab(
+                            &format!("LAB-{}", &id.to_string()[..8]),
+                            "dry_panel",
+                            "flask",
+                            10,
+                        );
+                        self.emit_layout_snapshot();
+                        self.emit_ws(
+                            "lab_spawned",
+                            json!({
+                                "lab_id": id.to_string(),
+                                "template_id": template_id,
+                                "name": name,
+                                "tab": tab.ok().map(|t| json!({
+                                    "id": t.id,
+                                    "label": t.label,
+                                    "panel": t.panel,
+                                })),
+                            }),
+                        );
                         BiomindResponse::Success(format!("Lab built: {} ({})", template_id, id))
                     }
                     Err(e) => BiomindResponse::Error(format!("Lab build failed: {}", e)),
@@ -529,6 +707,60 @@ impl Biomind {
                 BiomindResponse::Success(format!("{} active labs: {}", labs.len(), list.join(", ")))
             }
 
+            BiomindCommand::LabStatus => {
+                let snap = self.lab_forge.lab_status_snapshot_json();
+                self.emit_ws("lab_status", snap.clone());
+                BiomindResponse::LabStatusSnapshot(snap)
+            }
+
+            BiomindCommand::LabTeardown { lab_id } => {
+                match Uuid::parse_str(&lab_id) {
+                    Ok(id) if self.lab_forge.teardown(id) => {
+                        self.emit_layout_snapshot();
+                        let snap = self.lab_forge.lab_status_snapshot_json();
+                        self.emit_ws("lab_status", snap.clone());
+                        BiomindResponse::LabStatusSnapshot(snap)
+                    }
+                    Ok(_) => BiomindResponse::Error(format!("Lab not found: {}", lab_id)),
+                    Err(e) => BiomindResponse::Error(format!("Invalid lab id: {}", e)),
+                }
+            }
+
+            BiomindCommand::HoloPeerAction { peer_id, action } => {
+                match Uuid::parse_str(&peer_id) {
+                    Ok(id) => match action.as_str() {
+                        "inspect" => {
+                            if let Some(peer) = self.holo.peers.get(&id) {
+                                let detail = json!({
+                                    "peer_id": peer_id,
+                                    "label": peer.label,
+                                    "state": format!("{:?}", peer.state),
+                                    "wave": peer.wave,
+                                    "action": "inspect",
+                                });
+                                self.emit_ws("holo_peer_detail", detail);
+                                BiomindResponse::Success(format!("Inspecting peer {}", peer.label))
+                            } else {
+                                BiomindResponse::Error(format!("Peer not found: {}", peer_id))
+                            }
+                        }
+                        "abort" => {
+                            if self.holo.set_peer_state(id, PeerState::Error).is_ok() {
+                                self.emit_ws(
+                                    "holo_peer_detail",
+                                    json!({ "peer_id": peer_id, "action": "abort", "state": "ERROR" }),
+                                );
+                                BiomindResponse::Success(format!("Peer {} aborted", peer_id))
+                            } else {
+                                BiomindResponse::Error(format!("Peer not found: {}", peer_id))
+                            }
+                        }
+                        other => BiomindResponse::Error(format!("Unknown holo peer action: {}", other)),
+                    },
+                    Err(e) => BiomindResponse::Error(format!("Invalid peer id: {}", e)),
+                }
+            }
+
             BiomindCommand::PosAudit { target } => {
                 self.pos_audit.register_terminal(TerminalProfile {
                     terminal_id: target.clone(),
@@ -539,9 +771,8 @@ impl Biomind {
                     pci_dss_version: "4.0".to_string(),
                 });
                 let count = self.pos_audit.audit_terminal(&target).len();
-                let findings = self.cortex.get_all_findings();
-                let report = self.report_gen.generate(&findings, &self.cortex);
-                let _ = self.vault_commit("pos_audit", "pos_complete", &report).await;
+                let pack = self.finish_audit(&format!("pos-{}", target));
+                let _ = self.vault_commit("pos_audit", "pos_complete", &pack.assessment).await;
                 BiomindResponse::Success(format!("POS audit on {}: {} findings | {}", target, count, self.pos_audit.pci_report()))
             }
 
@@ -586,7 +817,18 @@ impl Biomind {
             }
 
             BiomindCommand::RequestHolo => {
-                BiomindResponse::HoloSnapshot(self.holo.snapshot())
+                let mut snap = self.holo.snapshot();
+                if let Some(obj) = snap.as_object_mut() {
+                    obj.insert(
+                        "data_volume".to_string(),
+                        json!({
+                            "findings_total": self.cortex.get_all_findings().len(),
+                            "cortex_nodes": self.cortex.node_count(),
+                            "cortex_edges": self.cortex.edge_count(),
+                        }),
+                    );
+                }
+                BiomindResponse::HoloSnapshot(snap)
             }
 
             BiomindCommand::ForgeTool { target, vector, output_format } => {
@@ -600,6 +842,10 @@ impl Biomind {
                     Err(e) => return BiomindResponse::Error(format!("Aesthetic gate failed: {}", e)),
                 }
                 let _ = self.chrysalis.metamorphose("personality-aesthete", "forge_tool").await;
+                self.emit_ws(
+                    "tool_forged",
+                    json!({ "tool": { "code": &code, "length": code.len(), "target": target, "vector": vector } }),
+                );
                 BiomindResponse::ToolGenerated(code)
             }
 
@@ -614,6 +860,14 @@ impl Biomind {
                 }
                 self.rbac.log_action("execute_task", &task.target, true, &format!("permission={}", required_permission));
                 let result = TaskExecutor::execute(task).await;
+                let ingested = self.ingest_findings_from_result(&result, "execute_task").await;
+                self.emit_swarm_data_progress(
+                    "execute_task",
+                    1,
+                    1,
+                    ingested.len(),
+                    result.stdout.len() + result.stderr.len(),
+                );
                 BiomindResponse::TaskCompleted(result)
             }
 
@@ -623,7 +877,235 @@ impl Biomind {
                 BiomindResponse::Success("Organism terminated gracefully".to_string())
             }
 
-            _ => BiomindResponse::Error("Unsupported command".to_string()),
+            BiomindCommand::RunBackup => {
+                let backup_dir = format!("{}/backups", self.config.vault.data_dir.trim_end_matches('/'));
+                match CryptEngine::new(&self.config.vault.key_path) {
+                    Ok(crypt) => match BackupEngine::new(crypt, &self.config.vault.data_dir, &backup_dir) {
+                        Ok(engine) => match engine.create_snapshot("manual").await {
+                            Ok(manifest) => {
+                                let _ = self.webhook_dispatcher.dispatch(WebhookEvent::BackupComplete {
+                                    backup_id: manifest.id.clone(),
+                                    size_mb: manifest.compressed_size_bytes / 1024 / 1024,
+                                    integrity_hash: manifest.checksum.clone(),
+                                }).await;
+                                self.metrics_exporter.registry().record_backup();
+                                BiomindResponse::Success(format!(
+                                    "Backup {} complete ({} bytes compressed)",
+                                    manifest.id,
+                                    manifest.compressed_size_bytes
+                                ))
+                            }
+                            Err(e) => BiomindResponse::Error(format!("Backup failed: {}", e)),
+                        },
+                        Err(e) => BiomindResponse::Error(format!("Backup engine init failed: {}", e)),
+                    },
+                    Err(e) => BiomindResponse::Error(format!("Crypt engine init failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::RunNightlyLearnLoop => {
+                self.aether.broadcast("NIGHTLY LOOP: dry-all → learn → noosphere ingest");
+                let nodes_before = self.cortex.node_count();
+                let taxonomy_before = self.taxonomy.search("").len();
+
+                let dry_resp = Box::pin(self.process_command(BiomindCommand::DryAllTests)).await;
+                let dry_ok = matches!(dry_resp, BiomindResponse::Success(_));
+
+                let learn_resp = Box::pin(self.process_command(BiomindCommand::RunAutonomousLearning)).await;
+                let learn_ok = matches!(learn_resp, BiomindResponse::Success(_));
+
+                let mut ingested = 0usize;
+                for lab in self.lab_forge.active_labs() {
+                    let payload = format!("lab:{}:{}", lab.template_id, lab.name);
+                    if self
+                        .noosphere
+                        .ingest(SignalDomain::CyberThreat, "lab_forge", 0.55, &payload)
+                        .await
+                        .is_ok()
+                    {
+                        ingested += 1;
+                    }
+                }
+
+                let growth_json = json!({
+                    "dry_ok": dry_ok,
+                    "learn_ok": learn_ok,
+                    "ingested": ingested,
+                    "cortex_nodes_before": nodes_before,
+                    "cortex_nodes_after": self.cortex.node_count(),
+                    "taxonomy_before": taxonomy_before,
+                    "taxonomy_after": self.taxonomy.search("").len(),
+                });
+                self.emit_ws("learn_result", growth_json.clone());
+                BiomindResponse::Success(format!(
+                    "Nightly loop complete | dry={} learn={} ingest={} | {}",
+                    dry_ok,
+                    learn_ok,
+                    ingested,
+                    growth_json
+                ))
+            }
+
+            BiomindCommand::CausalTrace { hash } => {
+                match self.akashic.excavate_lineage(&hash).await {
+                    Ok(chain) => BiomindResponse::Success(format!("Causal chain ({} hops)", chain.len())),
+                    Err(e) => BiomindResponse::Error(format!("Causal trace failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::NoosphereIngest { domain, source, payload, intensity } => {
+                let domain = parse_signal_domain(&domain);
+                match self.noosphere.ingest(domain, &source, intensity, &payload).await {
+                    Ok(signal) => BiomindResponse::Success(format!("Ingested {} from {} (intensity {:.2})", signal.id, source, intensity)),
+                    Err(e) => BiomindResponse::Error(format!("Noosphere ingest failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::Metamorphose { personality, trigger } => {
+                match self.chrysalis.metamorphose(&personality, &trigger).await {
+                    Ok(record) => BiomindResponse::Success(format!(
+                        "Metamorphose {} → {} ({})",
+                        record.from_personality, record.to_personality, trigger
+                    )),
+                    Err(e) => BiomindResponse::Error(format!("Metamorphose failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::SymbioRegister { name, endpoint, partner_type, capabilities } => {
+                let ptype = parse_partner_type(&partner_type);
+                match self.symbiogenesis.register_partner(&name, ptype, &endpoint, capabilities).await {
+                    Ok(partner) => {
+                        let partners = self.symbiogenesis.list_partners().await;
+                        self.emit_ws("symbio_status", symbio_mesh_payload(&partners));
+                        BiomindResponse::Success(format!("Partner registered: {} ({})", partner.name, partner.id))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Symbio register failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::SymbioHandshake { partner_id } => {
+                match self.symbiogenesis.handshake(&partner_id).await {
+                    Ok(partner) => {
+                        let partners = self.symbiogenesis.list_partners().await;
+                        self.emit_ws("symbio_result", symbio_mesh_payload(&partners));
+                        BiomindResponse::Success(format!("Handshake OK: {}", partner.name))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Handshake failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::SymbioFuse { partner_id, payload } => {
+                match self.symbiogenesis.fuse(&partner_id, &payload).await {
+                    Ok(event) => {
+                        if let Some(partner) = self
+                            .symbiogenesis
+                            .list_partners()
+                            .await
+                            .into_iter()
+                            .find(|p| p.id == partner_id)
+                        {
+                            self.emit_ws(
+                                "symbio_result",
+                                json!({
+                                    "event": event,
+                                    "partner": partner,
+                                }),
+                            );
+                        }
+                        let partners = self.symbiogenesis.list_partners().await;
+                        self.emit_ws("symbio_status", symbio_mesh_payload(&partners));
+                        BiomindResponse::Success(format!("Fusion event: {}", event.id))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Fusion failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::SymbioDrift { partner_id } => {
+                match self.symbiogenesis.drift(&partner_id).await {
+                    Ok(()) => {
+                        let partners = self.symbiogenesis.list_partners().await;
+                        self.emit_ws("symbio_status", symbio_mesh_payload(&partners));
+                        BiomindResponse::Success(format!("Partner {} drift recorded", partner_id))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Drift failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::SymbioStatus => {
+                let partners = self.symbiogenesis.list_partners().await;
+                self.emit_ws("symbio_status", symbio_mesh_payload(&partners));
+                BiomindResponse::Success(format!("{} symbiotic partners", partners.len()))
+            }
+
+            BiomindCommand::AestheticJudge { subject, subject_type, code } => {
+                let stype = parse_subject_type(&subject_type);
+                match self.aesthetic_void.judge(&subject, stype, &code).await {
+                    Ok(verdict) => BiomindResponse::Success(format!("{:?} beauty {:.2}", verdict.verdict, verdict.overall_beauty)),
+                    Err(e) => BiomindResponse::Error(format!("Aesthetic judge failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::MineProbability { domain } => {
+                match self.probability_mining.prospect(&domain).await {
+                    Ok(veins) => BiomindResponse::Success(format!("Probability mining: {} veins in {}", veins.len(), domain)),
+                    Err(e) => BiomindResponse::Error(format!("Probability mining failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::GenerateScripture { event_type, event_data, entities } => {
+                let entity_refs: Vec<&str> = entities.iter().map(String::as_str).collect();
+                match self
+                    .mythogenesis
+                    .generate_scripture(&event_type, &event_data, entity_refs)
+                    .await
+                {
+                    Ok(text) => {
+                        self.emit_ws(
+                            "scripture_result",
+                            json!({
+                                "title": text.title,
+                                "content": text.content,
+                                "canonical": text.canonical,
+                                "event_type": event_type,
+                            }),
+                        );
+                        BiomindResponse::Success(format!("{} — {}", text.title, text.content))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Scripture generation failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::LiminalRecord { event_type, target, duration_ms, metadata } => {
+                let meta: std::collections::HashMap<String, String> = metadata
+                    .as_object()
+                    .map(|obj| {
+                        obj.iter()
+                            .map(|(k, v)| (k.clone(), v.as_str().unwrap_or(&v.to_string()).to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                match self
+                    .liminal
+                    .record_interaction(&event_type, &target, duration_ms, meta)
+                    .await
+                {
+                    Ok(()) => {
+                        let trace_id = format!("liminal-{}", Uuid::new_v4());
+                        self.emit_ws(
+                            "liminal_wraith",
+                            json!({
+                                "event_type": event_type,
+                                "target": target,
+                                "duration_ms": duration_ms,
+                                "trace_id": trace_id,
+                                "glyph": "// LIMINAL TRACE",
+                            }),
+                        );
+                        BiomindResponse::Success(format!("Liminal trace recorded: {}", trace_id))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Liminal record failed: {}", e)),
+                }
+            }
         }
     }
 
@@ -659,6 +1141,10 @@ impl Biomind {
         let _ = self.vault_memory.store(tier, &key, &payload);
         let _ = self.akashic.inscribe(actor, action, data, "vault", confidence, Vec::new()).await;
         let _ = self.vault.audit(actor, action, data).await;
+    }
+
+    fn emit_layout_snapshot(&self) {
+        self.emit_gui_layout_snapshot();
     }
 
     async fn index_finding(&self, finding: &crate::hypergraph_cortex::Finding) -> anyhow::Result<()> {
@@ -740,6 +1226,13 @@ impl Biomind {
             timestamp: Utc::now().to_rfc3339(),
         }
     }
+}
+
+fn symbio_mesh_payload(partners: &[crate::symbiogenesis::SymbioticPartner]) -> serde_json::Value {
+    json!({
+        "partners": partners,
+        "count": partners.len(),
+    })
 }
 
 fn parse_signal_domain(domain: &str) -> SignalDomain {

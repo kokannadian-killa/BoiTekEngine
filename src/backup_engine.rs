@@ -3,6 +3,7 @@
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
 use crate::crypt_engine::CryptEngine;
+use crate::config::Config;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use log::{info, warn, error};
@@ -301,4 +302,32 @@ impl BackupEngine {
         }
         Ok(total)
     }
+}
+
+/// Result of a scheduled backup run (CP-36 cron wiring).
+pub struct BackupRunReport {
+    pub manifest: BackupManifest,
+}
+
+impl BackupRunReport {
+    pub fn stdout(&self) -> String {
+        format!(
+            "Backup {} complete | {} → {} bytes encrypted | checksum {}…",
+            self.manifest.id,
+            self.manifest.size_bytes,
+            self.manifest.compressed_size_bytes,
+            &self.manifest.checksum[..16.min(self.manifest.checksum.len())]
+        )
+    }
+}
+
+/// Vault + taxonomy snapshot for systemd/k8s cron (Omega #10).
+pub async fn run_cron_backup(config: &Config) -> Result<BackupRunReport> {
+    let crypt = CryptEngine::new(&config.vault.key_path)?;
+    let backup_dir = format!("{}/backups", config.vault.data_dir);
+    let engine = BackupEngine::new(crypt, &config.cortex.data_dir, &backup_dir)?;
+    let manifest = engine.create_snapshot("cron").await?;
+    let removed = engine.cleanup_old_backups().await?;
+    info!("BACKUP: cron complete; purged {} expired archives", removed);
+    Ok(BackupRunReport { manifest })
 }

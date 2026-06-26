@@ -403,6 +403,195 @@ body {
 }
 .dry-test-chip:hover { background: rgba(0, 255, 100, 0.14); }
 
+.main-panel-overlay {
+  position: fixed;
+  top: 88px;
+  left: 320px;
+  right: 320px;
+  bottom: 110px;
+  z-index: 14;
+  pointer-events: auto;
+  display: none;
+  overflow-y: auto;
+  padding: 12px 16px;
+  background: rgba(13, 5, 8, 0.92);
+  border: 1px solid rgba(0, 240, 255, 0.18);
+  box-shadow: 0 0 30px rgba(0, 240, 255, 0.06);
+}
+.main-panel-overlay.active { display: block; }
+.main-panel-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--blood-fresh);
+  margin-bottom: 10px;
+  text-shadow: 0 0 6px rgba(255, 0, 50, 0.4);
+}
+.main-panel-section {
+  margin-bottom: 12px;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(0, 0, 0, 0.25);
+}
+.main-panel-label {
+  font-size: 8px;
+  letter-spacing: 2px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+.main-panel-input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  color: var(--cyan-blade);
+  padding: 6px 10px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  outline: none;
+  margin-bottom: 6px;
+}
+.main-panel-input:focus { border-color: var(--cyan-blade); }
+.main-panel-btn {
+  padding: 6px 10px;
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  color: var(--cyan-blade);
+  font-family: inherit;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  margin-right: 4px;
+  margin-top: 4px;
+}
+.main-panel-btn:hover { background: rgba(0, 240, 255, 0.16); }
+.main-panel-btn.danger {
+  border-color: rgba(255, 0, 50, 0.3);
+  color: var(--blood-fresh);
+  background: rgba(255, 0, 50, 0.08);
+}
+.main-panel-btn.ok {
+  border-color: rgba(0, 255, 100, 0.3);
+  color: var(--acid-green);
+  background: rgba(0, 255, 100, 0.08);
+}
+.main-panel-list {
+  font-size: 9px;
+  color: var(--text-mid);
+  line-height: 1.6;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.main-panel-list .row {
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+.scripture-text {
+  font-size: 9px;
+  color: var(--text-mid);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  max-height: 280px;
+  overflow-y: auto;
+  border-left: 2px solid var(--violet-void);
+  padding-left: 10px;
+}
+.wraith-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none;
+  z-index: 9;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  background: radial-gradient(circle at var(--wraith-x, 50%) var(--wraith-y, 50%), rgba(136, 0, 255, 0.12) 0%, transparent 45%);
+}
+.wraith-overlay.active { opacity: 1; }
+.wraith-glyph {
+  position: fixed;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--violet-void);
+  text-shadow: 0 0 12px rgba(136, 0, 255, 0.5);
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.wraith-glyph.active { opacity: 0.85; }
+.tool-gen-panel {
+  position: fixed;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 500px;
+  background: rgba(13, 5, 8, 0.98);
+  border: 1px solid var(--cyan-blade);
+  z-index: 120;
+  padding: 20px;
+  display: none;
+  box-shadow: 0 0 40px rgba(0, 240, 255, 0.1);
+}
+.tool-gen-panel.active { display: block; }
+.tool-gen-header {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 12px;
+  color: var(--cyan-blade);
+  letter-spacing: 2px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.2);
+  padding-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+}
+.tool-gen-close { color: var(--blood-fresh); cursor: pointer; font-size: 16px; }
+.knowledge-input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  color: var(--cyan-blade);
+  padding: 6px 10px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  outline: none;
+  margin-bottom: 8px;
+}
+.knowledge-btn {
+  width: 100%;
+  padding: 6px;
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  color: var(--cyan-blade);
+  font-family: 'Orbitron', sans-serif;
+  font-size: 8px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.knowledge-btn:hover { background: rgba(0, 240, 255, 0.1); }
+.knowledge-result {
+  padding: 6px;
+  margin-bottom: 4px;
+  border-left: 2px solid var(--cyan-blade);
+  font-size: 9px;
+  color: var(--text-mid);
+  background: rgba(0, 0, 0, 0.2);
+}
+.shard-toast {
+  position: fixed;
+  bottom: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  background: rgba(136, 0, 255, 0.15);
+  border: 1px solid var(--violet-void);
+  color: var(--text-bright);
+  font-size: 9px;
+  letter-spacing: 1px;
+  z-index: 130;
+  display: none;
+}
+.shard-toast.active { display: block; }
+
 /* Event log */
 .event-log { font-size: 9px; line-height: 1.6; }
 .event-line {
@@ -867,6 +1056,7 @@ body {
     <div class="panel-tab" onclick="switchLeftTab(this, 'approvals')">APPR</div>
     <div class="panel-tab" onclick="switchLeftTab(this, 'integrations')">INTG</div>
     <div class="panel-tab" onclick="switchLeftTab(this, 'scheduler')">SCHD</div>
+    <div class="panel-tab" onclick="switchLeftTab(this, 'prospects')">PROS</div>
   </div>
   <div class="panel-body" id="left-panel-body">
     <!-- Content populated by JS -->
@@ -898,6 +1088,16 @@ body {
   <div class="reticle-core"></div>
 </div>
 
+<div class="wraith-overlay" id="wraith-overlay"></div>
+<div class="wraith-glyph" id="wraith-glyph">// LIMINAL TRACE</div>
+<div class="shard-toast" id="shard-toast">SHARD ABSORBED</div>
+
+<!-- Main tab overlay panels (MSR / POS / TERMINAL / SCRIPTURE / BRIDGE) -->
+<div class="main-panel-overlay" id="main-panel-overlay">
+  <div class="main-panel-title" id="main-panel-title">// PANEL</div>
+  <div id="main-panel-body"></div>
+</div>
+
 <!-- Task Progress -->
 <div class="task-progress" id="task-progress">
   <div class="task-progress-title" id="task-progress-title">OPERATION IN PROGRESS</div>
@@ -912,6 +1112,27 @@ body {
 <div class="report-modal" id="report-modal">
   <button class="report-modal-close" onclick="closeReport()">[ CLOSE ]</button>
   <div class="report-content" id="report-content"></div>
+</div>
+
+<!-- Tool Forge Modal -->
+<div class="tool-gen-panel" id="tool-gen-panel">
+  <div class="tool-gen-header">
+    <span>// SWARM FORGE — TOOL GENERATOR</span>
+    <span class="tool-gen-close" onclick="closeToolGen()">×</span>
+  </div>
+  <div class="main-panel-label">TARGET DESCRIPTION</div>
+  <input class="main-panel-input" id="tool-target" placeholder="e.g., Zebra TC53, Apache 2.4 web app">
+  <div class="main-panel-label">ATTACK VECTOR / GOAL</div>
+  <input class="main-panel-input" id="tool-vector" placeholder="e.g., MDM policy test, XSS chain">
+  <div class="main-panel-label">OUTPUT FORMAT</div>
+  <select class="main-panel-input" id="tool-format">
+    <option value="rust">Rust Binary</option>
+    <option value="python">Python Script</option>
+    <option value="bash">Bash One-liner</option>
+    <option value="yaml">Ansible Playbook</option>
+  </select>
+  <button class="main-panel-btn" onclick="generateTool()">FORGE CUSTOM TOOL</button>
+  <div class="scripture-text" id="tool-gen-output" style="margin-top:12px;min-height:60px;">// Tool code appears after forge completes...</div>
 </div>
 
 <!-- Bottom Metrics -->
@@ -959,6 +1180,9 @@ body {
   <button class="cmd-btn cmd-btn-heal" onclick="sendCmd('heal')">HEAL</button>
   <button class="cmd-btn cmd-btn-swarm" onclick="sendCmd('swarm')">SWARM</button>
   <button class="cmd-btn cmd-btn-report" onclick="sendCmd('report')">REPORT</button>
+  <button class="cmd-btn cmd-btn-metrics" onclick="sendCmd('learn')">LEARN</button>
+  <button class="cmd-btn cmd-btn-dream" onclick="sendCmd('patch_gen')">PATCH</button>
+  <button class="cmd-btn cmd-btn-heal" onclick="showToolGen()">FORGE</button>
   <button class="cmd-btn cmd-btn-metrics" onclick="sendCmd('metrics')">METRICS</button>
 </div>
 
@@ -970,14 +1194,27 @@ let reconnectInterval = 3000;
 let connStatus = document.getElementById('conn-status');
 let topTabSpecs = [
   { id: 'discovery', label: 'DISCOVERY', active: true },
-  { id: 'integrations', label: 'INTEGRATIONS' },
-  { id: 'scheduler', label: 'SCHEDULER' },
+  { id: 'msr', label: 'MSR SUITE' },
+  { id: 'pos', label: 'POS VAULT' },
   { id: 'terminal', label: 'TERMINAL' },
+  { id: 'scripture', label: 'SCRIPTURE' },
   { id: 'bridge', label: 'BRIDGE' },
 ];
 let activePeerDetail = null;
 let dryTestRows = [];
 let forgedKnifeCount = 0;
+let registeredModels = [];
+let symbioPartners = [];
+let posFindings = [];
+let scriptureCorpus = [];
+let taxonomyStats = {
+  vulnerability_patterns: 0,
+  system_architectures: 0,
+  hardware_profiles: 0,
+  attack_techniques: 0,
+  mitigation_patterns: 0,
+};
+let msrSummary = { tier: 'T1', engagements: 0, reports_ready: 0, pending_approvals: 0 };
 
 function connectWS() {
   ws = new WebSocket('ws://localhost:8765');
@@ -986,6 +1223,8 @@ function connectWS() {
     connStatus.className = 'conn-status online';
     addEvent('BIOTEKENGINE bridge established — organism online', 'ok');
     ws.send(JSON.stringify({action: 'ping'}));
+    ws.send(JSON.stringify({action: 'state'}));
+    ws.send(JSON.stringify({action: 'model_list'}));
   };
   ws.onclose = () => {
     connStatus.textContent = 'OFFLINE';
@@ -1006,7 +1245,23 @@ function connectWS() {
   };
 }
 
-function handleWSMessage(data) {
+function unwrapWSMessage(raw) {
+  if (!raw || typeof raw !== 'object') return raw;
+  if (raw.type !== 'event' || typeof raw.message !== 'string') return raw;
+  const trimmed = raw.message.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const inner = JSON.parse(trimmed);
+      if (inner && typeof inner === 'object' && inner.type) return inner;
+    } catch (_) {}
+  }
+  addEvent(raw.message, raw.event_type === 'System' ? 'ok' : 'info');
+  return null;
+}
+
+function handleWSMessage(raw) {
+  const data = unwrapWSMessage(raw);
+  if (!data) return;
   const payload = data && (data.data || data.payload || data);
   if (data.type === 'pong') return;
   if (data.type === 'connected') {
@@ -1074,11 +1329,19 @@ function handleWSMessage(data) {
   }
   if (data.type === 'tool_forged') {
     registerKnife(payload && (payload.tool || payload), { tooltip: true });
+    const out = document.getElementById('tool-gen-output');
+    if (out && payload) {
+      out.textContent = (payload.code || payload.output || payload.report || JSON.stringify(payload.tool || payload, null, 2));
+    }
     addEvent('Forged tool registered', 'ok');
     return;
   }
   if (data.type === 'lab_spawned') {
-    registerDryTests(payload && (payload.lab || payload));
+    const lab = payload && (payload.lab || payload);
+    registerDryTests(lab);
+    if (lab && (lab.tab || lab.label || lab.name)) {
+      ensureCategoryTab(lab.tab || { id: lab.id, label: lab.label || lab.name, panel: 'dry_panel' });
+    }
     addEvent('Dry tests row refreshed', 'ok');
     return;
   }
@@ -1089,7 +1352,52 @@ function handleWSMessage(data) {
   if (data.type === 'audit_report_ready') {
     hideProgress();
     openAuditReportModal(payload);
+    msrSummary.reports_ready = (msrSummary.reports_ready || 0) + 1;
     addEvent('REPORT READY — post-audit deliverable generated', 'ok');
+    if (mainTab === 'msr') renderMainPanel();
+    return;
+  }
+  if (data.type === 'scripture_result') {
+    hideProgress();
+    appendScripture(payload);
+    addEvent('Scripture inscribed — mythogenesis complete', 'ok');
+    return;
+  }
+  if (data.type === 'symbio_status' || data.type === 'symbio_result') {
+    hideProgress();
+    updateSymbioPartners(payload && (payload.partners || payload.data && payload.data.partners) || payload);
+    addEvent('Symbiogenesis mesh updated', 'info');
+    if (mainTab === 'bridge') renderMainPanel();
+    return;
+  }
+  if (data.type === 'pos_audit_result' || data.type === 'pos_result') {
+    hideProgress();
+    updatePosFindings(payload);
+    addEvent('POS audit complete — findings refreshed', 'ok');
+    if (mainTab === 'pos') renderMainPanel();
+    return;
+  }
+  if (data.type === 'model_list') {
+    registeredModels = (payload && (payload.models || payload.data && payload.data.models)) || payload || [];
+    if (!Array.isArray(registeredModels)) registeredModels = [];
+    addEvent('Model registry synced — ' + registeredModels.length + ' models', 'info');
+    if (mainTab === 'terminal') renderMainPanel();
+    if (leftTab === 'knowledge') renderLeftPanel();
+    return;
+  }
+  if (data.type === 'model_add_result' || data.type === 'register_model_result') {
+    hideProgress();
+    addEvent('Model registered — ' + (payload && (payload.name || payload.path) || 'GGUF'), 'ok');
+    sendCmd('model_list', {}, { silent: true, progress: false });
+    return;
+  }
+  if (data.type === 'holo_shard_absorbed') {
+    showShardToast(payload);
+    addEvent('Shard absorbed — healer birth signal emitted', 'ok');
+    return;
+  }
+  if (data.type === 'liminal_wraith') {
+    showWraithOverlay(payload);
     return;
   }
   if (data.type === 'learn_result') {
@@ -1184,16 +1492,18 @@ function registerKnife(knife, options = {}) {
     : spec.tooltip;
   const entry = {
     name: spec.name || spec.label || `FORGED-${String(++forgedKnifeCount).padStart(2, '0')}`,
-    desc: spec.desc || spec.description || 'Forged tool registered from a CP-15 websocket event.',
-    meta: spec.meta || tooltipMeta || spec.details || 'FORGED: YES | SOURCE: WS | STATUS: ACTIVE',
+    desc: spec.desc || spec.description || (spec.target
+      ? `Forged for ${spec.target} via ${spec.vector || 'default'}.`
+      : 'Forged tool registered from a CP-15 websocket event.'),
+    meta: spec.meta || tooltipMeta || spec.details || (spec.format
+      ? `FORMAT: ${String(spec.format).toUpperCase()} | FORGED: YES | SOURCE: WS | STATUS: ACTIVE`
+      : 'FORGED: YES | SOURCE: WS | STATUS: ACTIVE'),
   };
   KNIFE_DATA.push(entry);
   if (options.tooltip) {
     addEvent('Knife forged: ' + entry.name, 'ok');
   }
-  if (leftTab === 'blades') {
-    renderLeftPanel();
-  }
+  renderLeftPanel();
   return entry;
 }
 
@@ -1210,15 +1520,13 @@ function normalizeDryRow(row, index) {
 }
 
 function registerDryTests(lab) {
-  const rows = (lab && (lab.tests || lab.rows || lab.items || lab.dry_tests)) || [];
+  const rows = (lab && (lab.tests || lab.rows || lab.items || lab.dry_tests || lab.nodes)) || [];
   if (!Array.isArray(rows) || rows.length === 0) {
     dryTestRows = lab ? [normalizeDryRow(lab, 0)] : [];
   } else {
     dryTestRows = rows.map(normalizeDryRow);
   }
-  if (leftTab === 'dry') {
-    renderLeftPanel();
-  }
+  renderLeftPanel();
 }
 
 function runDryTest(row) {
@@ -1236,7 +1544,9 @@ function runDryTestFromIndex(index) {
 
 function openAuditReportModal(report) {
   const path = report && (report.path || report.url || report.location || report.file || 'stub://audit/report');
-  const content = report && (report.report || report.content || report.body || report.summary) || 'Audit report ready.';
+  const content = typeof report === 'string'
+    ? report
+    : (report && (report.report || report.content || report.body || report.summary)) || 'Audit report ready.';
   showReport(`AUDIT REPORT READY\n\nPath: ${path}\n\n${content}`);
 }
 
@@ -1265,7 +1575,8 @@ function showPeerInteractionMenu(peer, x, y) {
     <div class="peer-menu-actions">
       <button class="ok" onclick="inspectPeerAction()">INSPECT</button>
       <button class="danger" onclick="abortPeerAction()">ABORT</button>
-      <button class="warn" onclick="tracePeerAction()">TRACE</button>
+      <button class="warn" onclick="absorbPeerAction()">ABSORB</button>
+      <button onclick="tracePeerAction()">TRACE</button>
       <button onclick="pinPeerAction()">PIN</button>
     </div>
   `;
@@ -1288,27 +1599,67 @@ function sendPeerAction(action) {
   addEvent(`Peer action stub: ${action.toUpperCase()} (${peerId})`, 'warn');
 }
 
-function inspectPeerAction() { sendPeerAction('inspect'); }
-function abortPeerAction() { sendPeerAction('abort'); }
-function tracePeerAction() { sendPeerAction('trace'); }
-function pinPeerAction() { sendPeerAction('pin'); }
+function inspectPeerAction() { sendPeerAction('inspect'); recordLiminal('peer_inspect'); }
+function abortPeerAction() { sendPeerAction('abort'); recordLiminal('peer_abort'); }
+function absorbPeerAction() { sendPeerAction('absorb'); recordLiminal('peer_absorb'); }
+function tracePeerAction() { sendPeerAction('trace'); recordLiminal('peer_trace'); }
+function pinPeerAction() { sendPeerAction('pin'); recordLiminal('peer_pin'); }
 
-function sendCmd(action, params = {}) {
+function recordLiminal(eventType) {
+  if (!activePeerDetail) return;
+  sendCmd('liminal_record', {
+    event_type: eventType,
+    target: activePeerDetail.id || activePeerDetail.name || 'peer',
+    duration_ms: 0,
+    metadata: { peer: activePeerDetail.name || activePeerDetail.id },
+  }, { silent: true, progress: false });
+}
+
+function showShardToast(payload) {
+  const el = document.getElementById('shard-toast');
+  if (!el) return;
+  const peer = payload && (payload.peer || payload.name) || 'PEER';
+  el.textContent = `SHARD ABSORBED — ${peer}`;
+  el.classList.add('active');
+  setTimeout(() => el.classList.remove('active'), 3200);
+}
+
+function showWraithOverlay(payload) {
+  const overlay = document.getElementById('wraith-overlay');
+  const glyph = document.getElementById('wraith-glyph');
+  if (!overlay || !glyph) return;
+  const x = payload && (payload.x || payload.client_x);
+  const y = payload && (payload.y || payload.client_y);
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    overlay.style.setProperty('--wraith-x', (x / window.innerWidth * 100) + '%');
+    overlay.style.setProperty('--wraith-y', (y / window.innerHeight * 100) + '%');
+    glyph.style.left = Math.min(x, window.innerWidth - 160) + 'px';
+    glyph.style.top = Math.min(y, window.innerHeight - 40) + 'px';
+  }
+  glyph.textContent = '// ' + ((payload && (payload.glyph || payload.message)) || 'LIMINAL TRACE');
+  overlay.classList.add('active');
+  glyph.classList.add('active');
+  setTimeout(() => {
+    overlay.classList.remove('active');
+    glyph.classList.remove('active');
+  }, 2400);
+}
+
+function sendCmd(action, params = {}, options = {}) {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
-    addEvent('Cannot send — organism offline', 'err');
+    if (!options.silent) addEvent('Cannot send — organism offline', 'err');
     return;
   }
-  showProgress(action.toUpperCase());
-  ws.send(JSON.stringify({action, ...params}));
-  addEvent('Command dispatched: ' + action.toUpperCase(), 'info');
+  if (options.progress !== false) showProgress(action.toUpperCase());
+  ws.send(JSON.stringify({ action, ...params }));
+  if (!options.silent) addEvent('Command dispatched: ' + action.toUpperCase(), 'info');
 }
 
 function showProgress(title) {
   const el = document.getElementById('task-progress');
   document.getElementById('task-progress-title').textContent = title + ' — EXECUTING';
-  document.getElementById('task-progress-fill').style.width = '30%';
+  document.getElementById('task-progress-fill').style.width = '15%';
   el.classList.add('active');
-  setTimeout(() => document.getElementById('task-progress-fill').style.width = '70%', 500);
 }
 
 function hideProgress() {
@@ -1339,10 +1690,267 @@ function switchRightTab(el, tab) {
 }
 
 function switchMainTab(el, tab) {
-  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-  el.classList.add('active');
   mainTab = tab;
   renderTopTabs(topTabSpecs);
+  renderMainPanel();
+}
+
+function registerModelFromKnife() {
+  mainTab = 'terminal';
+  renderTopTabs(topTabSpecs);
+  renderMainPanel();
+  const path = prompt('GGUF path to register:');
+  if (!path) return;
+  sendCmd('model_add', { target: path.trim() });
+}
+
+function renderMainPanel() {
+  const overlay = document.getElementById('main-panel-overlay');
+  const title = document.getElementById('main-panel-title');
+  const body = document.getElementById('main-panel-body');
+  if (!overlay || !body) return;
+
+  if (mainTab === 'discovery') {
+    overlay.classList.remove('active');
+    return;
+  }
+
+  overlay.classList.add('active');
+  if (mainTab === 'msr') {
+    title.textContent = '// MSR SUITE — ENGAGEMENT DASHBOARD';
+    body.innerHTML = `
+      <div class="main-panel-section">
+        <div class="main-panel-label">Tier &amp; Pipeline</div>
+        <div class="main-panel-list">
+          <div class="row">Tier: <span style="color:var(--cyan-blade)">${msrSummary.tier || 'T1'}</span></div>
+          <div class="row">Engagements tracked: ${msrSummary.engagements || 0}</div>
+          <div class="row">Reports ready: ${msrSummary.reports_ready || 0}</div>
+          <div class="row">Pending approvals: ${msrSummary.pending_approvals || 0}</div>
+        </div>
+        <button class="main-panel-btn" onclick="sendCmd('report')">GENERATE MSR PACK</button>
+        <button class="main-panel-btn ok" onclick="sendCmd('metrics')">REFRESH METRICS</button>
+      </div>
+    `;
+  } else if (mainTab === 'pos') {
+    title.textContent = '// POS VAULT — TERMINAL AUDIT';
+    body.innerHTML = `
+      <div class="main-panel-section">
+        <div class="main-panel-label">Register Terminal</div>
+        <input class="main-panel-input" id="pos-terminal-id" placeholder="Terminal ID (e.g., lane-03)">
+        <input class="main-panel-input" id="pos-terminal-vendor" placeholder="Vendor (e.g., Verifone VX520)">
+        <button class="main-panel-btn ok" onclick="runPosAudit()">RUN POS AUDIT</button>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Findings</div>
+        <div class="main-panel-list" id="pos-findings-list">${renderPosFindingsHtml()}</div>
+      </div>
+    `;
+  } else if (mainTab === 'terminal') {
+    title.textContent = '// TERMINAL — MODEL REGISTER';
+    body.innerHTML = `
+      <div class="main-panel-section">
+        <div class="main-panel-label">Register GGUF Model</div>
+        <input class="main-panel-input" id="model-path" placeholder="/path/to/model.gguf">
+        <input class="main-panel-input" id="model-name" placeholder="Display name (optional)">
+        <button class="main-panel-btn ok" onclick="registerModelFromForm()">REGISTER MODEL</button>
+        <button class="main-panel-btn" onclick="sendCmd('model_list', {}, { progress: false })">SYNC REGISTRY</button>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Registered Models</div>
+        <div class="main-panel-list">${renderModelListHtml()}</div>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">CLI Bridge</div>
+        <div style="font-size:8px;color:var(--text-dim);line-height:1.8;">
+          biotekengine model add &lt;path.gguf&gt; --name &lt;label&gt;<br>
+          biotekengine model list<br>
+          biotekengine speak --prompt "query"
+        </div>
+      </div>
+    `;
+  } else if (mainTab === 'scripture') {
+    title.textContent = '// SCRIPTURE — MYTHOGENESIS ENGINE';
+    body.innerHTML = `
+      <div class="main-panel-section">
+        <div class="main-panel-label">Inscribe From Event</div>
+        <input class="main-panel-input" id="scripture-event-type" placeholder="Event type (e.g., swarm_complete)">
+        <input class="main-panel-input" id="scripture-event-data" placeholder="Event data summary">
+        <button class="main-panel-btn ok" onclick="generateScriptureFromForm()">GENERATE SCRIPTURE</button>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Canon</div>
+        <div class="scripture-text" id="scripture-corpus">${renderScriptureHtml()}</div>
+      </div>
+    `;
+  } else if (mainTab === 'bridge') {
+    title.textContent = '// BRIDGE — SYMBIOGENESIS MESH';
+    body.innerHTML = `
+      <div class="main-panel-section">
+        <div class="main-panel-label">Register Partner</div>
+        <input class="main-panel-input" id="symbio-name" placeholder="Partner name">
+        <input class="main-panel-input" id="symbio-endpoint" placeholder="Endpoint URL">
+        <select class="main-panel-input" id="symbio-type">
+          <option value="GenericApi">Generic API</option>
+          <option value="LocalModel">Local Model</option>
+          <option value="RemoteSwarm">Remote Swarm</option>
+        </select>
+        <button class="main-panel-btn ok" onclick="registerSymbioPartner()">REGISTER PARTNER</button>
+        <button class="main-panel-btn" onclick="sendCmd('symbio_status', {}, { progress: false })">REFRESH MESH</button>
+      </div>
+      <div class="main-panel-section">
+        <div class="main-panel-label">Active Partners</div>
+        <div class="main-panel-list">${renderSymbioListHtml()}</div>
+      </div>
+    `;
+  } else {
+    title.textContent = '// ' + String(mainTab).toUpperCase();
+    body.innerHTML = '<div style="font-size:9px;color:var(--text-dim);">Domain panel — awaiting gui_layout_snapshot...</div>';
+  }
+}
+
+function renderModelListHtml() {
+  if (!registeredModels.length) {
+    return '<div class="row" style="color:var(--text-dim);">No models registered. Use REGISTER MODEL or CLI.</div>';
+  }
+  return registeredModels.map(m => {
+    const name = (m && (m.name || m.label)) || 'unnamed';
+    const path = (m && (m.path || m.file)) || '';
+    return `<div class="row"><span style="color:var(--cyan-blade)">${name}</span><br><span style="color:var(--text-dim);font-size:8px;">${path}</span></div>`;
+  }).join('');
+}
+
+function renderPosFindingsHtml() {
+  if (!posFindings.length) {
+    return '<div class="row" style="color:var(--text-dim);">No POS findings yet. Register a terminal and run audit.</div>';
+  }
+  return posFindings.map(f => {
+    const sev = (f && (f.severity || f.level)) || 'INFO';
+    const msg = (f && (f.message || f.description || f.finding)) || JSON.stringify(f);
+    return `<div class="row"><span style="color:var(--toxic-orange)">${sev}</span> — ${msg}</div>`;
+  }).join('');
+}
+
+function renderScriptureHtml() {
+  if (!scriptureCorpus.length) {
+    return '// Awaiting mythogenesis — generate scripture from swarm, vault, or heal events.';
+  }
+  return scriptureCorpus.map(s => {
+    const title = (s && (s.title || s.event_type)) || 'Sacred Text';
+    const body = (s && (s.text || s.content || s.body)) || '';
+    return `// ${title}\n${body}\n\n`;
+  }).join('');
+}
+
+function renderSymbioListHtml() {
+  if (!symbioPartners.length) {
+    return '<div class="row" style="color:var(--text-dim);">No symbiotic partners registered.</div>';
+  }
+  return symbioPartners.map(p => {
+    const name = (p && (p.name || p.id)) || 'partner';
+    const state = (p && (p.state || p.status)) || 'IDLE';
+    const endpoint = (p && p.endpoint) || '';
+    return `<div class="row">
+      <span style="color:var(--magenta-venom)">${name}</span> — ${state}
+      <br><span style="color:var(--text-dim);font-size:8px;">${endpoint}</span>
+      <button class="main-panel-btn" style="margin-top:4px;" onclick="sendCmd('symbio_handshake', { target: '${name}' })">HANDSHAKE</button>
+      <button class="main-panel-btn ok" onclick="sendCmd('symbio_fuse', { target: '${name}' })">FUSE</button>
+    </div>`;
+  }).join('');
+}
+
+function registerModelFromForm() {
+  const pathEl = document.getElementById('model-path');
+  const nameEl = document.getElementById('model-name');
+  const path = pathEl ? pathEl.value : '';
+  const name = nameEl ? nameEl.value : '';
+  if (!path.trim()) {
+    addEvent('Model path required', 'err');
+    return;
+  }
+  sendCmd('model_add', { target: path.trim(), name: name.trim() || undefined });
+}
+
+function runPosAudit() {
+  const id = (document.getElementById('pos-terminal-id') || {}).value || '';
+  const target = id.trim() || prompt('POS terminal target ID:');
+  if (!target) return;
+  sendCmd('pos_audit', { target: target.trim() });
+}
+
+function generateScriptureFromForm() {
+  const eventType = (document.getElementById('scripture-event-type') || {}).value || 'manual';
+  const eventData = (document.getElementById('scripture-event-data') || {}).value || '';
+  sendCmd('generate_scripture', {
+    event_type: eventType.trim(),
+    event_data: eventData.trim(),
+    entities: [],
+  });
+}
+
+function registerSymbioPartner() {
+  const name = (document.getElementById('symbio-name') || {}).value || '';
+  const endpoint = (document.getElementById('symbio-endpoint') || {}).value || '';
+  const partnerType = (document.getElementById('symbio-type') || {}).value || 'GenericApi';
+  if (!name.trim() || !endpoint.trim()) {
+    addEvent('Partner name and endpoint required', 'err');
+    return;
+  }
+  sendCmd('symbio_register', {
+    name: name.trim(),
+    endpoint: endpoint.trim(),
+    partner_type: partnerType,
+    capabilities: [],
+  });
+}
+
+function appendScripture(payload) {
+  const entry = typeof payload === 'string'
+    ? { title: 'Scripture', text: payload }
+    : {
+        title: payload && (payload.title || payload.event_type) || 'Scripture',
+        text: payload && (payload.text || payload.content || payload.scripture) || JSON.stringify(payload),
+      };
+  scriptureCorpus.unshift(entry);
+  if (scriptureCorpus.length > 24) scriptureCorpus.pop();
+  if (mainTab === 'scripture') renderMainPanel();
+}
+
+function updateSymbioPartners(partners) {
+  if (Array.isArray(partners)) symbioPartners = partners;
+  else if (partners && typeof partners === 'object') symbioPartners = [partners];
+}
+
+function updatePosFindings(payload) {
+  const rows = (payload && (payload.findings || payload.items || payload.data)) || payload;
+  if (Array.isArray(rows)) posFindings = rows;
+  else if (rows) posFindings = [rows];
+}
+
+function showToolGen() {
+  document.getElementById('tool-gen-panel').classList.add('active');
+}
+
+function closeToolGen() {
+  document.getElementById('tool-gen-panel').classList.remove('active');
+}
+
+function generateTool() {
+  const target = (document.getElementById('tool-target') || {}).value || '';
+  const vector = (document.getElementById('tool-vector') || {}).value || '';
+  const format = (document.getElementById('tool-format') || {}).value || 'rust';
+  if (!target.trim()) {
+    addEvent('Forge target required', 'err');
+    return;
+  }
+  sendCmd('forge', { target: target.trim(), vector: vector.trim(), format });
+  document.getElementById('tool-gen-output').textContent = '// Forging — awaiting tool_forged event...';
+}
+
+function searchKnowledge() {
+  const input = document.getElementById('knowledge-query');
+  const q = input ? input.value.trim() : '';
+  if (!q) return;
+  sendCmd('search', { query: q, limit: 10 }, { progress: false });
 }
 
 // ===== LEFT PANEL RENDERERS =====
@@ -1350,7 +1958,7 @@ const KNIFE_DATA = [
   {name:'NUDGE',desc:'Gentle service probe. Sends minimal packets to detect live hosts without triggering IDS thresholds. Ideal for initial reconnaissance of sensitive networks.',meta:'STEALTH: HIGH | NOISE: MINIMAL | DURATION: 2s'},
   {name:'COLD RESET',desc:'Forces a graceful service restart to observe recovery behavior, error handling, and state leakage. Captures stack traces and memory dumps during restart.',meta:'IMPACT: MEDIUM | SAFE: YES | DURATION: 5s'},
   {name:'DEEP PROBE',desc:'Deep packet inspection and protocol anomaly detection. Analyzes handshake sequences, payload structures, and state machine transitions for protocol-level vulnerabilities.',meta:'DEPTH: FULL | PROTOCOL: ANY | DURATION: 15s'},
-  {name:'GENESIS KERNEL',desc:'The brainstem of BIOTEKENGINE. Self-introspection engine monitoring the organism's own health, cognitive safeguards, and recursive self-model integrity.',meta:'CRITICAL: YES | AUTO: YES | STATUS: ACTIVE'},
+  {name:'GENESIS KERNEL',desc:'The brainstem of BIOTEKENGINE. Self-introspection engine monitoring the organism own health, cognitive safeguards, and recursive self-model integrity.',meta:'CRITICAL: YES | AUTO: YES | STATUS: ACTIVE'},
   {name:'HYPERGRAPH',desc:'Living knowledge graph storing all findings, predictions, assets, and mitigations. Grows with every engagement. Full sled persistence with time-travel capability.',meta:'PERSISTENT: YES | NODES: LIVE | BACKUP: AUTO'},
   {name:'SWARM FORGE',desc:'Dynamic tool synthesis engine. Reads hypergraph context and generates custom scanners, payloads, and proof-of-concept scripts tailored to target environments.',meta:'OUTPUT: CUSTOM | COMPILE: JIT | SAFETY: SANDBOX'},
   {name:'DREAM ENGINE',desc:'Predictive adversarial simulation. Traverses the hypergraph to generate attack path hypotheses with confidence scoring. Runs at 1000x speed in simulation space.',meta:'PREDICTIVE: YES | CONFIDENCE: 0.85 | SPEED: 1000x'},
@@ -1415,11 +2023,27 @@ function renderLeftPanel() {
     body.innerHTML = `
       <div style="margin-bottom:8px; color:var(--cyan-blade); font-size:9px;">// KNOWLEDGE TAXONOMY</div>
       <div style="font-size:8px; color:var(--text-dim); margin-bottom:8px;">Anonymized patterns — no client data</div>
-      <div class="knife-item"><span class="knife-name">Vulnerability Patterns</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*50)+20}</span></div>
-      <div class="knife-item"><span class="knife-name">System Architectures</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*30)+10}</span></div>
-      <div class="knife-item"><span class="knife-name">Hardware Profiles</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*15)+5}</span></div>
-      <div class="knife-item"><span class="knife-name">Attack Techniques</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*40)+15}</span></div>
-      <div class="knife-item"><span class="knife-name">Mitigation Patterns</span><span class="knife-status status-DONE">${Math.floor(Math.random()*25)+8}</span></div>
+      <input class="knowledge-input" id="knowledge-query" placeholder="Search patterns, CVEs, architectures..." onkeydown="if(event.key==='Enter')searchKnowledge()">
+      <button class="knowledge-btn" onclick="searchKnowledge()">QUERY TAXONOMY</button>
+      <div class="knife-item tooltip-container" style="cursor:pointer;margin-top:8px;" onclick="registerModelFromKnife()">
+        <div class="knife-icon">
+          <div class="knife-blade" style="background:linear-gradient(180deg,var(--violet-void),transparent)"></div>
+          <div class="knife-handle"></div>
+        </div>
+        <span class="knife-name">REGISTER MODEL</span>
+        <span class="knife-status status-ACTIVE">GGUF</span>
+        <div class="tooltip">
+          <div class="tooltip-title">// REGISTER MODEL</div>
+          <div class="tooltip-desc">Register a local GGUF model for Lilith Core inference without code changes. Routes to model_add pipeline.</div>
+          <div class="tooltip-meta"><span>META</span>OFFLINE: YES | PIPELINE: model_add | CLI: model list</div>
+        </div>
+      </div>
+      <div class="knife-item"><span class="knife-name">Vulnerability Patterns</span><span class="knife-status status-ACTIVE">${taxonomyStats.vulnerability_patterns || 0}</span></div>
+      <div class="knife-item"><span class="knife-name">System Architectures</span><span class="knife-status status-ACTIVE">${taxonomyStats.system_architectures || 0}</span></div>
+      <div class="knife-item"><span class="knife-name">Hardware Profiles</span><span class="knife-status status-ACTIVE">${taxonomyStats.hardware_profiles || 0}</span></div>
+      <div class="knife-item"><span class="knife-name">Attack Techniques</span><span class="knife-status status-ACTIVE">${taxonomyStats.attack_techniques || 0}</span></div>
+      <div class="knife-item"><span class="knife-name">Mitigation Patterns</span><span class="knife-status status-DONE">${taxonomyStats.mitigation_patterns || 0}</span></div>
+      <div id="knowledge-results" style="margin-top:8px;"></div>
     `;
   } else if (leftTab === 'approvals') {
     body.innerHTML = `
@@ -1456,6 +2080,17 @@ function renderLeftPanel() {
       </div>
       <div style="margin-top:10px; padding:6px; border:1px solid var(--magenta-venom); color:var(--magenta-venom); text-align:center; cursor:pointer; font-size:9px; letter-spacing:2px;" onclick="sendCmd('scheduler_status')">
         [ REFRESH STATUS ]
+      </div>
+    `;
+  } else if (leftTab === 'prospects') {
+    body.innerHTML = `
+      <div style="margin-bottom:8px; color:var(--violet-void); font-size:9px;">// LEGITIMATE OUTREACH</div>
+      <div style="font-size:8px; color:var(--text-dim); margin-bottom:8px;">Client prospector — anonymized knowledge patterns only</div>
+      <div id="prospect-list" class="main-panel-list">
+        <div class="row" style="color:var(--text-dim);">Run prospector via CLI or dispatch patch_gen to populate targets.</div>
+      </div>
+      <div style="margin-top:10px; padding:6px; border:1px solid var(--violet-void); color:var(--violet-void); text-align:center; cursor:pointer; font-size:9px; letter-spacing:2px;" onclick="sendCmd('patch_gen')">
+        [ FIND PROSPECTS ]
       </div>
     `;
   }
@@ -1512,7 +2147,7 @@ function doSearch() {
 }
 
 function displaySearchResults(data) {
-  const container = document.getElementById('search-results');
+  const container = document.getElementById('search-results') || document.getElementById('knowledge-results');
   if (!container) return;
   if (!data.results || data.results.length === 0) {
     container.innerHTML = '<div style="color:var(--text-dim); font-size:9px;">No results found.</div>';
@@ -1564,6 +2199,36 @@ function updateMetrics(metrics) {
   document.getElementById('stat-proposals').textContent = metrics.pending_approvals || 0;
   document.getElementById('stat-webhooks').textContent = (metrics.webhooks_dispatched || 0) + '/' + (metrics.webhooks_failed || 0);
   document.getElementById('stat-alerts').textContent = metrics.alerts_sent || 0;
+
+  msrSummary.pending_approvals = metrics.pending_approvals || 0;
+  msrSummary.engagements = metrics.findings_discovered || metrics.commands_executed || msrSummary.engagements;
+
+  if (metrics.taxonomy || metrics.taxonomy_stats) {
+    const t = metrics.taxonomy || metrics.taxonomy_stats;
+    taxonomyStats = {
+      vulnerability_patterns: t.vulnerability_patterns || t.patterns || taxonomyStats.vulnerability_patterns,
+      system_architectures: t.system_architectures || t.architectures || taxonomyStats.system_architectures,
+      hardware_profiles: t.hardware_profiles || taxonomyStats.hardware_profiles,
+      attack_techniques: t.attack_techniques || taxonomyStats.attack_techniques,
+      mitigation_patterns: t.mitigation_patterns || taxonomyStats.mitigation_patterns,
+    };
+    if (leftTab === 'knowledge') renderLeftPanel();
+  }
+
+  if (metrics.cpu_kernel != null) {
+    document.getElementById('cpu-kernel').textContent = metrics.cpu_kernel + '%';
+    document.getElementById('bar-kernel').style.width = Math.min(metrics.cpu_kernel, 100) + '%';
+  }
+  if (metrics.cpu_cortex != null) {
+    document.getElementById('cpu-cortex').textContent = metrics.cpu_cortex + '%';
+    document.getElementById('bar-cortex').style.width = Math.min(metrics.cpu_cortex, 100) + '%';
+  }
+  if (metrics.mem_graph != null) {
+    document.getElementById('mem-graph').textContent = metrics.mem_graph;
+  }
+  if (metrics.mem_sandbox != null) {
+    document.getElementById('mem-sandbox').textContent = metrics.mem_sandbox;
+  }
 
   document.getElementById('bar-nodes').style.width = Math.min((metrics.hypergraph_nodes || 0) / 20, 100) + '%';
   document.getElementById('bar-edges').style.width = Math.min((metrics.hypergraph_edges || 0) / 50, 100) + '%';
@@ -1694,16 +2359,9 @@ const GRID=5, DEPTH=10;
 const dots=[];
 for(let x=0;x<GRID;x++)for(let y=0;y<GRID;y++)for(let z=0;z<DEPTH;z++){
   const idx=dots.length;
-  let st='IDLE';
-  const r=Math.random();
-  if(r>0.97) st='ERROR';
-  else if(r>0.92) st='WARNING';
-  else if(r>0.85) st='PROCESSING';
-  else if(r>0.70) st='COMPLETE';
-  else if(r>0.40) st='ACTIVE';
   dots.push({
     x:(x-GRID/2+0.5)*0.35, y:(y-GRID/2+0.5)*0.35, z:(z-DEPTH/2+0.5)*0.18,
-    state:st, phase:Math.random()*Math.PI*2, id:idx,
+    state:'IDLE', phase:0, id:idx,
     name: KNIFE_DATA[idx % KNIFE_DATA.length].name,
     lastChange: Date.now(), connections:[]
   });
@@ -1711,7 +2369,7 @@ for(let x=0;x<GRID;x++)for(let y=0;y<GRID;y++)for(let z=0;z<DEPTH;z++){
 
 for(let i=0;i<dots.length;i++)for(let j=i+1;j<dots.length;j++){
   const dx=dots[i].x-dots[j].x, dy=dots[i].y-dots[j].y, dz=dots[i].z-dots[j].z;
-  if(Math.sqrt(dx*dx+dy*dy+dz*dz)<0.55 && Math.random()>0.6) dots[i].connections.push(j);
+  if(Math.sqrt(dx*dx+dy*dy+dz*dz)<0.55 && (i + j) % 3 === 0) dots[i].connections.push(j);
 }
 
 let tick=0;
@@ -1746,6 +2404,7 @@ function applyHoloUpdate(data){
     dots[i].name=p.name||dots[i].name;
     dots[i].task=p.task||'';
     dots[i].stance=p.stance||'';
+    dots[i].peer=p;
   });
   if(data.wave_tier) updateMetricsFromHolo(peers.length, data.wave_tier);
 }
@@ -1754,15 +2413,35 @@ function showPeerTooltip(peer, x, y){
   showPeerInteractionMenu(peer, x, y);
 }
 
-function hidePeerTooltip(){
-  const el=document.getElementById('peer-tooltip');
-  if(el) el.style.display='none';
-  activePeerDetail = null;
+function pickHoloPeerAt(clientX, clientY){
+  const cam=multiply(multiply(rotateX(camAngleX), rotateY(camAngleY+autoRotY)), rotateZ(camAngleZ));
+  let best=null, bestDist=Infinity;
+  dots.forEach((d,i)=>{
+    const v=transform([d.x,d.y,d.z,1],cam);
+    const p=project(v);
+    const sx=CX+p[0], sy=CY+p[1];
+    const dist=Math.hypot(clientX-sx, clientY-sy);
+    const hitRadius=Math.max(10, (2.5+p[3]*3)*p[3]);
+    if(dist<hitRadius && dist<bestDist){
+      bestDist=dist;
+      best={ dot:d, index:i, x:clientX, y:clientY };
+    }
+  });
+  return best;
 }
 
-function updateMetricsSim(){
-  // Deprecated — metrics come from WebSocket metrics/holo_update only
-}
+canvas.addEventListener('click', (e)=>{
+  const hit=pickHoloPeerAt(e.clientX, e.clientY);
+  if(!hit) { hidePeerTooltip(); return; }
+  const peer=hit.dot.peer || {
+    id: hit.dot.name,
+    name: hit.dot.name,
+    task: hit.dot.task,
+    stance: hit.dot.stance,
+    state: hit.dot.state,
+  };
+  showPeerInteractionMenu(peer, hit.x, hit.y);
+});
 
 let time=0, autoRotY=0, camAngleX=0.15, camAngleY=0, camAngleZ=0;
 
@@ -1860,6 +2539,7 @@ addEvent('BIOTEKENGINE v3.0 Nervous System online', 'ok');
 renderLeftPanel();
 renderRightPanel();
 renderTopTabs(topTabSpecs);
+renderMainPanel();
 connectWS();
 draw();
 </script>

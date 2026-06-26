@@ -1,6 +1,8 @@
 use crate::config::SwarmConfig;
 use tokio::sync::broadcast;
 
+pub mod scribe;
+
 pub struct SwarmController;
 
 impl SwarmController {

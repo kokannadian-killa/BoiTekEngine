@@ -1,9 +1,127 @@
 use crate::config::Config;
 use crate::hypergraph_cortex::{Finding, HypergraphCortex, Severity};
+use crate::pos_audit::PosAuditSection;
 use chrono::Utc;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// BIOTEKENGINE service tier (T1+). Aligns with business plan pricing bands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum ServiceTier {
+    T1,
+    T2,
+    T3,
+    T4,
+}
+
+impl ServiceTier {
+    pub fn from_label(label: &str) -> Self {
+        match label.trim().to_ascii_lowercase().as_str() {
+            "t2" | "tier2" | "professional" | "assessment" => Self::T2,
+            "t3" | "tier3" | "enterprise" | "pentest" => Self::T3,
+            "t4" | "tier4" | "guardian" | "retainer" | "continuous" => Self::T4,
+            _ => Self::T1,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::T1 => "T1",
+            Self::T2 => "T2",
+            Self::T3 => "T3",
+            Self::T4 => "T4",
+        }
+    }
+
+    pub fn display_name(&self) -> &'static str {
+        match self {
+            Self::T1 => "Essential Audit",
+            Self::T2 => "Professional Assessment",
+            Self::T3 => "Enterprise Penetration Test",
+            Self::T4 => "Continuous Guardian",
+        }
+    }
+
+    pub fn price_band(&self) -> &'static str {
+        match self {
+            Self::T1 => "$2,500 – $5,000",
+            Self::T2 => "$8,000 – $15,000",
+            Self::T3 => "$25,000 – $75,000",
+            Self::T4 => "$5,000 – $15,000/month",
+        }
+    }
+
+    pub fn turnaround(&self) -> &'static str {
+        match self {
+            Self::T1 => "5 business days",
+            Self::T2 => "10 business days",
+            Self::T3 => "3–4 weeks",
+            Self::T4 => "Monthly cycle + on-call",
+        }
+    }
+
+    pub fn includes_pos_section(&self) -> bool {
+        matches!(self, Self::T2 | Self::T3 | Self::T4)
+    }
+
+    pub fn includes_hardening_guide(&self) -> bool {
+        !matches!(self, Self::T1)
+    }
+
+    pub fn includes_predictive_threats(&self) -> bool {
+        matches!(self, Self::T2 | Self::T3 | Self::T4)
+    }
+
+    pub fn includes_executive_briefing(&self) -> bool {
+        matches!(self, Self::T3 | Self::T4)
+    }
+
+    pub fn includes_retainer_sla(&self) -> bool {
+        matches!(self, Self::T4)
+    }
+}
+
+impl Default for ServiceTier {
+    fn default() -> Self {
+        Self::T1
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TierMetadata {
+    pub tier: ServiceTier,
+    pub display_name: String,
+    pub price_band: String,
+    pub turnaround: String,
+    pub deliverables: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct EngagementPackOptions {
+    pub tier: ServiceTier,
+    pub pos_section: Option<PosAuditSection>,
+    pub export_pdf: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EngagementPackResult {
+    pub engagement_id: String,
+    pub report_root: String,
+    pub tier: ServiceTier,
+    pub tier_metadata_path: String,
+    pub assessment: String,
+    pub assessment_path: String,
+    pub hardening_guide_path: String,
+    pub graph_json_path: String,
+    pub graph_dot_path: String,
+    pub pos_section_path: Option<String>,
+    pub pdf_path: Option<String>,
+    pub pack_manifest_path: String,
+}
 
 pub struct ReportGenerator {
     config: Config,
@@ -17,6 +135,7 @@ impl ReportGenerator {
     pub fn generate(&self, findings: &[Finding], cortex: &HypergraphCortex) -> String {
         let engagement_id = Utc::now().format("%Y%m%d_%H%M%S").to_string();
         self.generate_engagement_pack(&engagement_id, findings, cortex)
+            .assessment
     }
 
     pub fn generate_engagement_pack(
@@ -24,7 +143,22 @@ impl ReportGenerator {
         engagement_id: &str,
         findings: &[Finding],
         cortex: &HypergraphCortex,
-    ) -> String {
+    ) -> EngagementPackResult {
+        self.generate_engagement_pack_with_options(
+            engagement_id,
+            findings,
+            cortex,
+            &EngagementPackOptions::default(),
+        )
+    }
+
+    pub fn generate_engagement_pack_with_options(
+        &self,
+        engagement_id: &str,
+        findings: &[Finding],
+        cortex: &HypergraphCortex,
+        options: &EngagementPackOptions,
+    ) -> EngagementPackResult {
         let engagement_id = Self::normalize_engagement_id(engagement_id);
         let report_root = PathBuf::from(".biotekengine")
             .join("reports")
@@ -38,47 +172,165 @@ impl ReportGenerator {
             );
         }
 
-        let severity_counts = self.severity_breakdown(findings);
-        let assessment = self.build_assessment_report(&engagement_id, findings, cortex, &severity_counts);
-        let hardening_guide = self.build_hardening_guide(&engagement_id, findings, &severity_counts);
+        let sorted_findings = self.sort_findings(findings);
+        let severity_counts = self.severity_breakdown(&sorted_findings);
+        let tier_metadata = self.build_tier_metadata(options.tier);
+        let pos_markdown = options
+            .pos_section
+            .as_ref()
+            .map(|section| section.render_markdown());
+
+        let assessment = self.build_assessment_report(
+            &engagement_id,
+            &sorted_findings,
+            cortex,
+            &severity_counts,
+            options.tier,
+            pos_markdown.as_deref(),
+        );
+        let hardening_guide = if options.tier.includes_hardening_guide() {
+            self.build_hardening_guide(&engagement_id, &sorted_findings, &severity_counts, options.tier)
+        } else {
+            self.build_t1_remediation_summary(&engagement_id, &sorted_findings, &severity_counts)
+        };
         let graph_dot = cortex.export_dot();
-        let graph_json = self.build_graph_export(&engagement_id, findings, cortex, &graph_dot);
+        let graph_json = self.build_graph_export(
+            &engagement_id,
+            &sorted_findings,
+            cortex,
+            &graph_dot,
+            options,
+            &tier_metadata,
+        );
 
         let assessment_path = report_root.join("assessment.md");
         let hardening_path = report_root.join("hardening_guide.md");
         let graph_dot_path = report_root.join("graph_export.dot");
         let graph_json_path = report_root.join("graph_export.json");
+        let tier_metadata_path = report_root.join("tier_metadata.json");
+        let pack_manifest_path = report_root.join("pack_manifest.json");
 
-        if let Err(err) = std::fs::write(&assessment_path, &assessment) {
-            log::warn!(
-                "REPORT GENERATOR: failed to write {}: {}",
-                assessment_path.display(),
-                err
-            );
-        }
-        if let Err(err) = std::fs::write(&hardening_path, &hardening_guide) {
-            log::warn!(
-                "REPORT GENERATOR: failed to write {}: {}",
-                hardening_path.display(),
-                err
-            );
-        }
-        if let Err(err) = std::fs::write(&graph_dot_path, &graph_dot) {
-            log::warn!(
-                "REPORT GENERATOR: failed to write {}: {}",
-                graph_dot_path.display(),
-                err
-            );
-        }
-        if let Err(err) = std::fs::write(&graph_json_path, graph_json) {
-            log::warn!(
-                "REPORT GENERATOR: failed to write {}: {}",
-                graph_json_path.display(),
-                err
-            );
-        }
+        Self::write_artifact(&assessment_path, &assessment);
+        Self::write_artifact(&hardening_path, &hardening_guide);
+        Self::write_artifact(&graph_dot_path, &graph_dot);
+        Self::write_artifact(&graph_json_path, &graph_json);
+        Self::write_artifact(
+            &tier_metadata_path,
+            &serde_json::to_string_pretty(&tier_metadata).unwrap_or_default(),
+        );
 
-        assessment
+        let pos_section_path = options.pos_section.as_ref().map(|section| {
+            let path = report_root.join("pos_audit.md");
+            Self::write_artifact(&path, &section.render_markdown());
+            path.to_string_lossy().into_owned()
+        });
+        let pdf_path = if options.export_pdf {
+            Self::try_pandoc_pdf(&assessment_path, &report_root)
+        } else {
+            None
+        };
+
+        let pack_manifest = json!({
+            "engagement_id": engagement_id,
+            "generated_at": Utc::now().to_rfc3339(),
+            "tier": options.tier.label(),
+            "tier_display_name": options.tier.display_name(),
+            "artifacts": {
+                "assessment": assessment_path.to_string_lossy(),
+                "hardening_guide": hardening_path.to_string_lossy(),
+                "graph_json": graph_json_path.to_string_lossy(),
+                "graph_dot": graph_dot_path.to_string_lossy(),
+                "tier_metadata": tier_metadata_path.to_string_lossy(),
+                "pos_section": pos_section_path,
+                "pdf": pdf_path,
+            },
+            "export_hooks": {
+                "pandoc": Self::pandoc_available(),
+                "printpdf": "deferred — use pandoc hook or external PDF pipeline",
+            },
+        });
+        Self::write_artifact(&pack_manifest_path, &pack_manifest.to_string());
+
+        EngagementPackResult {
+            engagement_id,
+            report_root: report_root.to_string_lossy().into_owned(),
+            tier: options.tier,
+            tier_metadata_path: tier_metadata_path.to_string_lossy().into_owned(),
+            assessment,
+            assessment_path: assessment_path.to_string_lossy().into_owned(),
+            hardening_guide_path: hardening_path.to_string_lossy().into_owned(),
+            graph_json_path: graph_json_path.to_string_lossy().into_owned(),
+            graph_dot_path: graph_dot_path.to_string_lossy().into_owned(),
+            pos_section_path,
+            pdf_path,
+            pack_manifest_path: pack_manifest_path.to_string_lossy().into_owned(),
+        }
+    }
+
+    fn build_tier_metadata(&self, tier: ServiceTier) -> TierMetadata {
+        let mut deliverables = vec![
+            "Findings report (assessment.md)".to_string(),
+            "Graph export (JSON + DOT)".to_string(),
+        ];
+        if tier.includes_hardening_guide() {
+            deliverables.push("Hardening guide with per-finding actions".to_string());
+        } else {
+            deliverables.push("Basic remediation guidance".to_string());
+        }
+        if tier.includes_predictive_threats() {
+            deliverables.push("Predictive threat analysis".to_string());
+        }
+        if tier.includes_executive_briefing() {
+            deliverables.push("Executive briefing outline".to_string());
+        }
+        if tier.includes_pos_section() {
+            deliverables.push("POS / retail terminal audit section".to_string());
+        }
+        if tier.includes_retainer_sla() {
+            deliverables.push("Continuous monitoring SLA".to_string());
+        }
+        TierMetadata {
+            tier,
+            display_name: tier.display_name().to_string(),
+            price_band: tier.price_band().to_string(),
+            turnaround: tier.turnaround().to_string(),
+            deliverables,
+        }
+    }
+
+    fn try_pandoc_pdf(assessment_path: &Path, report_root: &Path) -> Option<String> {
+        if !Self::pandoc_available() {
+            return None;
+        }
+        let pdf_path = report_root.join("assessment.pdf");
+        Command::new("pandoc")
+            .arg(assessment_path)
+            .arg("-o")
+            .arg(&pdf_path)
+            .status()
+            .ok()
+            .filter(|s| s.success())
+            .and_then(|_| pdf_path.is_file().then(|| pdf_path.to_string_lossy().into_owned()))
+    }
+
+    fn pandoc_available() -> bool {
+        Command::new("pandoc")
+            .arg("--version")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    fn write_artifact(path: &PathBuf, contents: &str) {
+        if let Err(err) = std::fs::write(path, contents) {
+            log::warn!("REPORT GENERATOR: failed to write {}: {}", path.display(), err);
+        }
+    }
+
+    fn sort_findings(&self, findings: &[Finding]) -> Vec<Finding> {
+        let mut sorted = findings.to_vec();
+        sorted.sort_by(|a, b| a.discovered_at.cmp(&b.discovered_at));
+        sorted
     }
 
     fn normalize_engagement_id(engagement_id: &str) -> String {
@@ -86,7 +338,6 @@ impl ReportGenerator {
         if trimmed.is_empty() {
             return Utc::now().format("%Y%m%d_%H%M%S").to_string();
         }
-
         trimmed
             .chars()
             .map(|ch| {
@@ -120,13 +371,21 @@ impl ReportGenerator {
         findings: &[Finding],
         cortex: &HypergraphCortex,
         severity_counts: &BTreeMap<&'static str, usize>,
+        tier: ServiceTier,
+        pos_section: Option<&str>,
     ) -> String {
         let generated_at = Utc::now().to_rfc3339();
         let mut output = String::new();
-
-        output.push_str("# ProjectCreation Assessment Report\n\n");
+        output.push_str("# BIOTEKENGINE Security Assessment Report\n\n");
         output.push_str(&format!("**Engagement ID:** `{}`\n\n", engagement_id));
         output.push_str(&format!("**Generated:** `{}`\n", generated_at));
+        output.push_str(&format!(
+            "**Service Tier:** `{} — {}`\n",
+            tier.label(),
+            tier.display_name()
+        ));
+        output.push_str(&format!("**Price Band:** `{}`\n", tier.price_band()));
+        output.push_str(&format!("**Turnaround:** `{}`\n", tier.turnaround()));
         output.push_str(&format!("**Report Profile:** `{}`\n", self.config.ai.model_name));
         output.push_str(&format!(
             "**Graph Snapshot:** `{}` nodes, `{}` edges\n\n",
@@ -135,10 +394,7 @@ impl ReportGenerator {
         ));
 
         output.push_str("## Executive Summary\n");
-        output.push_str(&format!(
-            "- Findings captured: {}\n",
-            findings.len()
-        ));
+        output.push_str(&format!("- Findings captured: {}\n", findings.len()));
         output.push_str(&format!(
             "- Critical / High items: {}\n",
             severity_counts.get("Critical").copied().unwrap_or(0)
@@ -151,15 +407,24 @@ impl ReportGenerator {
                 + severity_counts.get("Info").copied().unwrap_or(0)
         ));
         output.push_str(&format!(
-            "- Graph coverage: {} nodes and {} edges\n\n",
-            cortex.node_count(),
-            cortex.edge_count()
+            "- Deliverable tier: {} ({})\n\n",
+            tier.label(),
+            tier.display_name()
         ));
 
         output.push_str("## Methodology\n");
-        output.push_str("- Collected the current hypergraph state and sorted persisted findings by discovery time.\n");
-        output.push_str("- Scored remediation urgency by severity first, then by confidence and target concentration.\n");
-        output.push_str("- Preserved a graph export so the assessment can be reproduced against the same causal snapshot.\n\n");
+        output.push_str("- Collected hypergraph state and sorted findings by discovery time.\n");
+        output.push_str("- Scored remediation urgency by severity, confidence, and target concentration.\n");
+        if tier.includes_predictive_threats() {
+            output.push_str("- Included DreamingEngine predictive threat posture.\n");
+        }
+        output.push('\n');
+
+        if let Some(pos) = pos_section {
+            output.push_str("## POS / Retail Terminal Audit\n");
+            output.push_str(pos);
+            output.push('\n');
+        }
 
         output.push_str("## Findings\n");
         if findings.is_empty() {
@@ -175,7 +440,10 @@ impl ReportGenerator {
                 ));
                 output.push_str(&format!("- Finding ID: `{}`\n", finding.id));
                 output.push_str(&format!("- Confidence: `{:.0}%`\n", finding.confidence * 100.0));
-                output.push_str(&format!("- Discovered: `{}`\n", finding.discovered_at.to_rfc3339()));
+                output.push_str(&format!(
+                    "- Discovered: `{}`\n",
+                    finding.discovered_at.to_rfc3339()
+                ));
                 output.push_str(&format!("- Description: {}\n", finding.description));
                 if !finding.proof_of_concept.trim().is_empty() {
                     output.push_str(&format!("- Proof of concept: {}\n", finding.proof_of_concept));
@@ -184,34 +452,58 @@ impl ReportGenerator {
             }
         }
 
+        if tier.includes_predictive_threats() {
+            output.push_str("## Predictive Threats\n");
+            output.push_str("- Review graph export for forward-looking attack chains.\n\n");
+        }
+        if tier.includes_retainer_sla() {
+            output.push_str("## Continuous Guardian SLA\n");
+            output.push_str("- Monthly scan cycle with priority patch generation.\n\n");
+        }
+
         output.push_str("## Recommendations\n");
-        let recommendations = self.build_recommendations(findings, severity_counts);
-        for recommendation in recommendations {
+        for recommendation in self.build_recommendations(findings, severity_counts, tier) {
             output.push_str(&format!("- {}\n", recommendation));
         }
-        output.push('\n');
-
-        output.push_str("## Appendix\n");
+        output.push_str("\n## Appendix\n");
         output.push_str(&format!(
-            "- Assessment markdown: `.biotekengine/reports/{}/assessment.md`\n",
+            "- Tier metadata: `.biotekengine/reports/{}/tier_metadata.json`\n",
             engagement_id
         ));
         output.push_str(&format!(
-            "- Hardening guide: `.biotekengine/reports/{}/hardening_guide.md`\n",
+            "- Pack manifest: `.biotekengine/reports/{}/pack_manifest.json`\n",
             engagement_id
         ));
-        output.push_str(&format!(
-            "- Graph export JSON: `.biotekengine/reports/{}/graph_export.json`\n",
-            engagement_id
-        ));
-        output.push_str(&format!(
-            "- Graph export DOT: `.biotekengine/reports/{}/graph_export.dot`\n",
-            engagement_id
-        ));
-        output.push_str("- The graph export is a point-in-time snapshot of the persisted hypergraph.\n");
-        output.push_str("- This report is designed for handoff, hardening, and post-audit review.\n");
-
+        if pos_section.is_some() {
+            output.push_str(&format!(
+                "- POS audit section: `.biotekengine/reports/{}/pos_audit.md`\n",
+                engagement_id
+            ));
+        }
         output
+    }
+
+    fn build_t1_remediation_summary(
+        &self,
+        engagement_id: &str,
+        findings: &[Finding],
+        severity_counts: &BTreeMap<&'static str, usize>,
+    ) -> String {
+        format!(
+            "# Remediation Summary (T1 Essential)\n\n**Engagement ID:** `{}`\n\n\
+             Critical: {} | High: {} | Other: {}\n\n{}\n",
+            engagement_id,
+            severity_counts.get("Critical").copied().unwrap_or(0),
+            severity_counts.get("High").copied().unwrap_or(0),
+            severity_counts.get("Medium").copied().unwrap_or(0)
+                + severity_counts.get("Low").copied().unwrap_or(0)
+                + severity_counts.get("Info").copied().unwrap_or(0),
+            if findings.is_empty() {
+                "No active remediation required."
+            } else {
+                "Address Critical/High first. Upgrade to T2 for patch scripts and hardening guide."
+            }
+        )
     }
 
     fn build_hardening_guide(
@@ -219,94 +511,71 @@ impl ReportGenerator {
         engagement_id: &str,
         findings: &[Finding],
         severity_counts: &BTreeMap<&'static str, usize>,
+        tier: ServiceTier,
     ) -> String {
         let mut guide = String::new();
         guide.push_str("# Hardening Guide\n\n");
-        guide.push_str(&format!("**Engagement ID:** `{}`\n\n", engagement_id));
+        guide.push_str(&format!(
+            "**Engagement ID:** `{}` | **Tier:** `{} — {}`\n\n",
+            engagement_id,
+            tier.label(),
+            tier.display_name()
+        ));
         guide.push_str("## Priority Order\n");
         guide.push_str(&format!(
-            "- Critical first: {}\n",
-            severity_counts.get("Critical").copied().unwrap_or(0)
-        ));
-        guide.push_str(&format!(
-            "- High next: {}\n",
-            severity_counts.get("High").copied().unwrap_or(0)
-        ));
-        guide.push_str(&format!(
-            "- Medium follow-up: {}\n",
-            severity_counts.get("Medium").copied().unwrap_or(0)
-        ));
-        guide.push_str(&format!(
-            "- Low / Info maintenance: {}\n\n",
+            "- Critical: {} | High: {} | Medium: {} | Low/Info: {}\n\n",
+            severity_counts.get("Critical").copied().unwrap_or(0),
+            severity_counts.get("High").copied().unwrap_or(0),
+            severity_counts.get("Medium").copied().unwrap_or(0),
             severity_counts.get("Low").copied().unwrap_or(0)
                 + severity_counts.get("Info").copied().unwrap_or(0)
         ));
-
-        guide.push_str("## Remediation Steps\n");
-        if findings.is_empty() {
-            guide.push_str("- No active hardening actions are required.\n");
-            guide.push_str("- Keep the graph export attached to the next audit run for comparison.\n");
-        } else {
-            guide.push_str("- Patch the highest severity items before touching cosmetic issues.\n");
-            guide.push_str("- Re-run validation after each remediation batch and capture a fresh report.\n");
-            guide.push_str("- Compare the new graph export against this snapshot to confirm causal reduction.\n");
-            guide.push_str("- Preserve proof-of-concept notes until the affected surfaces are verified clean.\n");
+        if !findings.is_empty() && tier >= ServiceTier::T2 {
+            guide.push_str("### Per-Finding Actions\n");
+            for (idx, finding) in findings.iter().enumerate() {
+                guide.push_str(&format!(
+                    "{}. **[{}] {}** on `{}`: {}\n",
+                    idx + 1,
+                    self.format_severity(&finding.severity),
+                    finding.title,
+                    finding.target,
+                    self.hardening_action(finding)
+                ));
+            }
         }
-
-        guide.push_str("\n## Operational Guardrails\n");
-        guide.push_str("- Treat the assessment report as the source of truth for remediation sequencing.\n");
-        guide.push_str("- Keep hardening tasks small enough to verify with a repeatable audit pass.\n");
-        guide.push_str("- Archive before and after exports for every meaningful change window.\n");
-
         guide
+    }
+
+    fn hardening_action(&self, finding: &Finding) -> String {
+        match finding.severity {
+            Severity::Critical | Severity::High => {
+                format!("Block or patch {} immediately.", finding.target)
+            }
+            Severity::Medium => format!("Schedule controlled fix for {}.", finding.target),
+            Severity::Low | Severity::Info => {
+                format!("Track {} in maintenance backlog.", finding.target)
+            }
+        }
     }
 
     fn build_recommendations(
         &self,
         findings: &[Finding],
         severity_counts: &BTreeMap<&'static str, usize>,
+        tier: ServiceTier,
     ) -> Vec<String> {
-        let mut recommendations = Vec::new();
-
         if findings.is_empty() {
-            recommendations.push("No remediation required, but keep the audit pipeline active for future runs.".to_string());
-            return recommendations;
+            return vec!["No remediation required; keep audit pipeline active.".to_string()];
         }
-
-        recommendations.push("Fix all Critical findings before releasing the next milestone.".to_string());
-
+        let mut recs = vec!["Fix all Critical findings before next milestone.".to_string()];
         if severity_counts.get("High").copied().unwrap_or(0) > 0 {
-            recommendations.push("Address High findings immediately after Critical items and verify the affected paths.".to_string());
+            recs.push("Address High findings immediately after Critical items.".to_string());
         }
-        if severity_counts.get("Medium").copied().unwrap_or(0) > 0 {
-            recommendations.push("Schedule Medium findings into the next hardening sprint so drift does not accumulate.".to_string());
+        if tier.includes_predictive_threats() {
+            recs.push("Review DreamingEngine predictions for proactive controls.".to_string());
         }
-        if severity_counts.get("Low").copied().unwrap_or(0) > 0 || severity_counts.get("Info").copied().unwrap_or(0) > 0 {
-            recommendations.push("Batch Low and Info items into maintenance work after the risk-bearing items are cleared.".to_string());
-        }
-
-        let duplicate_targets = self.find_duplicate_targets(findings);
-        if !duplicate_targets.is_empty() {
-            recommendations.push(format!(
-                "Consolidate repeat findings on {} so one fix covers the entire target surface.",
-                duplicate_targets.join(", ")
-            ));
-        }
-
-        recommendations.push("Refresh the graph export after each change to keep the causal record current.".to_string());
-        recommendations
-    }
-
-    fn find_duplicate_targets(&self, findings: &[Finding]) -> Vec<String> {
-        let mut seen = BTreeMap::<&str, usize>::new();
-        for finding in findings {
-            *seen.entry(&finding.target).or_insert(0) += 1;
-        }
-
-        seen.into_iter()
-            .filter(|(_, count)| *count > 1)
-            .map(|(target, _)| target.to_string())
-            .collect()
+        recs.push("Refresh graph export after each remediation batch.".to_string());
+        recs
     }
 
     fn build_graph_export(
@@ -315,11 +584,15 @@ impl ReportGenerator {
         findings: &[Finding],
         cortex: &HypergraphCortex,
         graph_dot: &str,
+        options: &EngagementPackOptions,
+        tier_metadata: &TierMetadata,
     ) -> String {
         json!({
             "engagement_id": engagement_id,
             "generated_at": Utc::now().to_rfc3339(),
-            "report_profile": self.config.ai.model_name,
+            "tier": options.tier.label(),
+            "tier_metadata": tier_metadata,
+            "pos_audit": options.pos_section,
             "summary": {
                 "finding_count": findings.len(),
                 "node_count": cortex.node_count(),
@@ -341,5 +614,110 @@ impl ReportGenerator {
             Severity::Low => "LOW",
             Severity::Info => "INFO",
         }
+    }
+}
+
+impl PartialOrd for ServiceTier {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for ServiceTier {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let rank = |t: ServiceTier| match t {
+            ServiceTier::T1 => 1,
+            ServiceTier::T2 => 2,
+            ServiceTier::T3 => 3,
+            ServiceTier::T4 => 4,
+        };
+        rank(*self).cmp(&rank(*other))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::pos_audit::{PosAudit, TerminalProfile};
+
+    fn sample_finding(id: &str, severity: Severity) -> Finding {
+        Finding {
+            id: id.to_string(),
+            target: "10.0.0.1".to_string(),
+            severity,
+            title: format!("Finding {id}"),
+            description: "Test description".to_string(),
+            proof_of_concept: "curl http://10.0.0.1".to_string(),
+            discovered_at: Utc::now(),
+            confidence: 0.9,
+        }
+    }
+
+    fn test_config() -> Config {
+        Config {
+            genesis: crate::config::GenesisConfig { introspection_interval: 60 },
+            cortex: crate::config::CortexConfig {
+                data_dir: ".biotekengine/test_cortex".to_string(),
+            },
+            ai: crate::config::AIConfig {
+                ollama_url: "http://localhost:11434".to_string(),
+                model_name: "test-model".to_string(),
+                system_prompt: "test".to_string(),
+                timeout_secs: 30,
+            },
+            swarm: crate::config::SwarmConfig {
+                max_agents: 4,
+                default_timeout: 120,
+            },
+            vault: crate::config::VaultConfig {
+                key_path: ".biotekengine/test_vault.key".to_string(),
+                data_dir: ".biotekengine/test_vault".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn engagement_pack_includes_tier_metadata() {
+        let generator = ReportGenerator::new(&test_config());
+        let cortex = HypergraphCortex::new(&test_config()).expect("cortex init");
+        let pack = generator.generate_engagement_pack(
+            "tier_test",
+            &[sample_finding("f-1", Severity::High)],
+            &cortex,
+        );
+        assert_eq!(pack.tier, ServiceTier::T1);
+        assert!(std::path::Path::new(&pack.tier_metadata_path).is_file());
+        assert!(pack.assessment.contains("**Service Tier:** `T1"));
+        let _ = std::fs::remove_dir_all(&pack.report_root);
+    }
+
+    #[test]
+    fn pos_section_merged_into_t2_pack() {
+        let generator = ReportGenerator::new(&test_config());
+        let cortex = HypergraphCortex::new(&test_config()).expect("cortex init");
+        let mut pos = PosAudit::new();
+        pos.register_terminal(TerminalProfile {
+            terminal_id: "POS-001".to_string(),
+            merchant_id: "M1".to_string(),
+            firmware_version: "2.1.0-debug".to_string(),
+            last_transaction: Some(Utc::now()),
+            emv_enabled: false,
+            pci_dss_version: "3.2.1".to_string(),
+        });
+        let section = pos.run_full_audit(None);
+        let pack = generator.generate_engagement_pack_with_options(
+            "pos_merge",
+            &[],
+            &cortex,
+            &EngagementPackOptions {
+                tier: ServiceTier::T2,
+                pos_section: Some(section),
+                export_pdf: false,
+            },
+        );
+        assert!(pack.assessment.contains("## POS / Retail Terminal Audit"));
+        assert!(pack.pos_section_path.is_some());
+        let _ = std::fs::remove_dir_all(&pack.report_root);
     }
 }

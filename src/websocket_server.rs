@@ -114,12 +114,25 @@ async fn handle_connection(
         loop {
             match event_rx.recv().await {
                 Ok(event) => {
-                    let msg = json!({
-                        "type": "event",
-                        "event_type": "Info",
-                        "message": event,
-                        "timestamp": chrono::Utc::now().to_rfc3339()
-                    }).to_string();
+                    let msg = if let Ok(parsed) = serde_json::from_str::<Value>(&event) {
+                        if parsed.get("type").and_then(|v| v.as_str()).is_some() {
+                            event
+                        } else {
+                            json!({
+                                "type": "event",
+                                "event_type": "Info",
+                                "message": event,
+                                "timestamp": chrono::Utc::now().to_rfc3339()
+                            }).to_string()
+                        }
+                    } else {
+                        json!({
+                            "type": "event",
+                            "event_type": "Info",
+                            "message": event,
+                            "timestamp": chrono::Utc::now().to_rfc3339()
+                        }).to_string()
+                    };
                     if ws_tx.send(tokio_tungstenite::tungstenite::Message::Text(msg)).await.is_err() {
                         break;
                     }

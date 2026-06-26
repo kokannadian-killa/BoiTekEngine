@@ -24,3 +24,65 @@ Generated from read-only exploration. All 60 `src/*.rs` files are declared in `m
 **Highest integration risk:** `pattern_recognizer.rs` — verify against `hypergraph_cortex::Finding` fields.
 
 **Dependencies:** All required crates already in `Cargo.toml`.
+
+---
+
+## CP-29 Readiness (Scout audit — 2026-06-26)
+
+**HEAD:** `11fe902` (`checkpoint-cp28-project-complete`)  
+**CP-29 scope:** Git Trail — commit specialist + integrator delta, realign CP-12→CP-28 tags, tag `checkpoint-cp29-git-trail`.
+
+### Uncommitted files
+
+| Path | Owner role |
+|------|------------|
+| `config/biotekengine.toml` | DocPolisher / Integrator |
+| `scripts/e2e.sh` | Tester |
+| `src/actor_model.rs` | Integrator |
+| `src/biomind.rs` | Integrator |
+| `src/client_prospector.rs` | BusinessForge |
+| `src/interaction_router.rs` | Integrator |
+| `src/main.rs` | Integrator |
+| `src/pos_audit.rs` | BusinessForge |
+| `src/report_generator.rs` | ReportBuilder |
+| `src/swarm/mod.rs` | Integrator |
+| `src/swarm/scribe.rs` | ReportBuilder |
+| `scripts/smoke/` (untracked) | Tester |
+
+(+1348 / −247 lines vs `11fe902`; do not commit `target/` or `.biotekengine/` runtime artifacts.)
+
+### Tag misalignment
+
+- `checkpoint-cp29-git-trail`: **not present**
+- CP-28 tag predates uncommitted CP-14→16 integrator wiring (+1348 LOC delta)
+- CP-12→CP-28 tags may not point at SHAs that include post-cp28 body work — **realign after commit**
+
+### Integrator wiring (`src/` grep + hotspot audit)
+
+| Signal / gate | @ cp28 HEAD | Working tree |
+|---------------|-------------|--------------|
+| `pub mod scribe` | FAIL | **PASS** |
+| `tool_forged` | FAIL | **PASS** |
+| `lab_spawned` | FAIL | **PASS** |
+| `gui_layout_snapshot` | FAIL | **PASS** |
+| `holo_peer_detail` | FAIL | **PASS** |
+| `lab_status` / `lab-status` | PARTIAL | **PASS** |
+| `Biomind::new(_, event_tx)` | FAIL | **PASS** |
+| `cargo build` | PASS @ cp28 | **re-verify** (last full build: FAIL — 9–17 errors mid-wiring) |
+| CP-29 commit + tag | FAIL | pending Integrator |
+
+GUI handlers already on disk: `gui/biotekengine.html` (lines ~1059–1085) — `tool_forged`, `lab_spawned`, `gui_layout_snapshot`, `holo_peer_detail`, `audit_report_ready`.
+
+**@ HEAD `11fe902`:** all integrator rows above are **FAIL** except GUI-side CP-15 handlers.
+
+### Specialist READY
+
+| Role | READY | Notes |
+|------|-------|-------|
+| ReportBuilder | ✓ | `report_generator.rs`, `swarm/scribe.rs` — engagement pack + scribe body done |
+| LabBuilder | ✓ | `lab_forge.rs` committed; `lab_status_snapshot_json` consumed by biomind |
+| GUIPolisher | ✓ | CP-15 event handlers in `gui/biotekengine.html` |
+| BusinessForge | ✓ | `pos_audit.rs`, `client_prospector.rs` in uncommitted delta |
+| DocPolisher / Tester | ✓ | `scripts/e2e.sh`, `config/biotekengine.toml` modified |
+| Integrator | ☐ | Hotspot wiring in WT; needs green build, commit, tag |
+| Scout | ✓ (audit) | This section |

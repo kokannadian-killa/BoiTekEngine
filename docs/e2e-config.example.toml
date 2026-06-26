@@ -1,0 +1,24 @@
+# Example config matching src/config.rs (schema reference).
+# Integrator: copy this file to config/biotekengine.toml before CLI/e2e smoke.
+#   cp docs/e2e-config.example.toml config/biotekengine.toml
+# DocPolisher documents schema only; never edits config/ or src/.
+
+[genesis]
+introspection_interval = 60
+
+[cortex]
+data_dir = "./data"
+
+[ai]
+ollama_url = "http://localhost:11434"
+model_name = "dolphin3.0-llama3.2-3b"
+system_prompt = "You are the BIOTEKENGINE cognitive core. Authorized security research only."
+timeout_secs = 120
+
+[swarm]
+max_agents = 16
+default_timeout = 300
+
+[vault]
+key_path = "./keys/vault_master.key"
+data_dir = "./data"

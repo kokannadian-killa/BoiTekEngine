@@ -169,6 +169,10 @@ enum LabCommands {
     Build { template_id: String, name: String },
     /// List active labs
     List,
+    /// Show lab registry status snapshot
+    Status,
+    /// Tear down a lab by id
+    Teardown { lab_id: String },
 }
 
 #[tokio::main]
@@ -193,12 +197,23 @@ async fn main() -> Result<()> {
 
     let actor = BiomindActor::new(cmd_tx, event_tx.clone());
 
-    // Spawn the Biomind actor
-    let biomind = Biomind::new(config.clone()).await?;
-    let biomind_handle = tokio::spawn(async move {
+    // Spawn the Biomind actor on a LocalSet (mythogenesis uses !Send RNG across await).
+    let biomind = Biomind::new(config.clone(), event_tx.clone()).await?;
+    let local = tokio::task::LocalSet::new();
+    let biomind_handle = local.spawn_local(async move {
         biomind.run(cmd_rx).await;
     });
 
+    local.run_until(async move {
+        run_cli(cli, actor, event_tx).await
+    })
+    .await?;
+
+    biomind_handle.abort();
+    Ok(())
+}
+
+async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<String>) -> Result<()> {
     match cli.command {
         Commands::Init { scope_file } => {
             let scope = tokio::fs::read_to_string(&scope_file).await?;
@@ -346,6 +361,14 @@ async fn main() -> Result<()> {
                 let resp = actor.send(BiomindCommand::LabList).await?;
                 println!("{}", format_response(resp));
             }
+            LabCommands::Status => {
+                let resp = actor.send(BiomindCommand::LabStatus).await?;
+                println!("{}", format_response(resp));
+            }
+            LabCommands::Teardown { lab_id } => {
+                let resp = actor.send(BiomindCommand::LabTeardown { lab_id }).await?;
+                println!("{}", format_response(resp));
+            }
         }
 
         Commands::Pending => {
@@ -385,13 +408,13 @@ async fn main() -> Result<()> {
                             scheduler_actor.send(BiomindCommand::RequestMetrics).await.map(|resp| format_response(resp))
                         }
                         scheduler::JobType::Backup => {
-                            scheduler_actor.send(BiomindCommand::RequestState).await.map(|resp| format_response(resp))
+                            scheduler_actor.send(BiomindCommand::RunBackup).await.map(|resp| format_response(resp))
                         }
                         scheduler::JobType::ReportGeneration => {
                             scheduler_actor.send(BiomindCommand::GenerateReport).await.map(|resp| format_response(resp))
                         }
                         scheduler::JobType::DryTestBatch => {
-                            scheduler_actor.send(BiomindCommand::DryAllTests).await.map(|resp| format_response(resp))
+                            scheduler_actor.send(BiomindCommand::RunNightlyLearnLoop).await.map(|resp| format_response(resp))
                         }
                         _ => Ok(format!("No-op job {}", job.name)),
                     };
@@ -425,8 +448,8 @@ async fn main() -> Result<()> {
         }
 
         Commands::Backup => {
-            println!("Backing up hypergraph...");
-            let resp = actor.send(BiomindCommand::RequestState).await?;
+            println!("Backing up vault, taxonomy, and cortex...");
+            let resp = actor.send(BiomindCommand::RunBackup).await?;
             println!("{}", format_response(resp));
         }
 
@@ -468,7 +491,6 @@ async fn main() -> Result<()> {
 
     // Graceful shutdown
     let _ = actor.send(BiomindCommand::Shutdown).await;
-    biomind_handle.abort();
 
     Ok(())
 }
@@ -504,6 +526,7 @@ fn format_response(resp: BiomindResponse) -> String {
             result.task_id, result.success, result.exit_code, result.findings.len(), result.execution_time_ms
         ),
         BiomindResponse::HoloSnapshot(s) => format!("[HOLO] {} peers wave {}", s.get("peer_count").and_then(|v| v.as_u64()).unwrap_or(0), s.get("wave_tier").and_then(|v| v.as_u64()).unwrap_or(0)),
+        BiomindResponse::LabStatusSnapshot(s) => format!("[LAB-STATUS] {}", s),
         BiomindResponse::Pong => "[PONG]".to_string(),
     }
 }

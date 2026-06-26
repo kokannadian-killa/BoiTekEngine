@@ -215,30 +215,37 @@ impl MythogenesisEngine {
     pub async fn generate_scripture(&self, event_type: &str, event_data: &str, 
         entities_involved: Vec<&str>) -> Result<SacredText> {
 
-        let mut rng = thread_rng();
         let text_type = self.select_scripture_type(event_type).await;
         let templates = self.templates.read().await;
         let type_templates = templates.get(&text_type).unwrap_or(&vec![]).clone();
+        drop(templates);
 
         if type_templates.is_empty() {
             return Err(anyhow::anyhow!("No templates for {:?}", text_type));
         }
 
-        let template = type_templates[rng.gen_range(0..type_templates.len())].clone();
+        let template = {
+            let mut rng = thread_rng();
+            type_templates[rng.gen_range(0..type_templates.len())].clone()
+        };
         let pantheon = self.pantheon.read().await;
 
         // Fill in the template
         let mut content = template.clone();
 
         // Replace [entity] with a random involved entity
-        if let Some(entity_id) = entities_involved.choose(&mut rng) {
-            if let Some(entity) = pantheon.get(*entity_id) {
+        let chosen_entity = {
+            let mut rng = thread_rng();
+            entities_involved.choose(&mut rng).copied()
+        };
+        if let Some(entity_id) = chosen_entity {
+            if let Some(entity) = pantheon.get(entity_id) {
                 content = content.replace("[entity]", &entity.mythic_name);
                 content = content.replace("[epithet]", entity.epithets.first().unwrap_or(&entity.mythic_name));
 
                 // Update scripture count
                 drop(pantheon);
-                if let Some(entity) = self.pantheon.write().await.get_mut(*entity_id) {
+                if let Some(entity) = self.pantheon.write().await.get_mut(entity_id) {
                     entity.scripture_count += 1;
                 }
             }
@@ -302,7 +309,10 @@ impl MythogenesisEngine {
         // Clean up any remaining brackets
         content = content.replace("[", "").replace("]", "");
 
-        let beauty = rng.gen::<f64>() * 0.3 + 0.7; // 0.7-1.0
+        let beauty = {
+            let mut rng = thread_rng();
+            rng.gen::<f64>() * 0.3 + 0.7
+        }; // 0.7-1.0
 
         let title = match text_type {
             ScriptureType::CreationMyth => format!("The Birth of {}: A Creation Myth", 
@@ -340,6 +350,53 @@ impl MythogenesisEngine {
         }
 
         Ok(text)
+    }
+
+    pub async fn scripture_for_command(
+        &self,
+        command: &str,
+        target: &str,
+        event_data: &str,
+    ) -> Result<SacredText> {
+        let entity_id = if let Some(id) = self.entity_id_for_module(command).await {
+            id
+        } else if let Some(id) = self.entity_id_for_module(target).await {
+            id
+        } else {
+            "entity-mythogenesis_engine".to_string()
+        };
+        self.generate_scripture(command, event_data, vec![&entity_id]).await
+    }
+
+    pub async fn entity_id_for_module(&self, module_name: &str) -> Option<String> {
+        let key = module_name.to_lowercase();
+        let pantheon = self.pantheon.read().await;
+        if let Some(entity) = pantheon.values().find(|e| e.true_name.eq_ignore_ascii_case(&key)) {
+            return Some(entity.id.clone());
+        }
+        match key.as_str() {
+            "predict" | "predict_anything" | "predict_social" | "predict_market" | "predict_adoption" => {
+                Some("entity-quantum_ml".to_string())
+            }
+            "forge" | "forge_tool" => Some("entity-swarm_forge".to_string()),
+            "learn" | "dry_all" => Some("entity-hypergraph_cortex".to_string()),
+            "causal_trace" => Some("entity-akashic_ledger".to_string()),
+            "noosphere_ingest" => Some("entity-noospheric_cortex".to_string()),
+            "metamorphose" | "hot_swap" => Some("entity-chrysalis_protocol".to_string()),
+            "symbio_fuse" | "symbio_register" => Some("entity-symbiogenesis".to_string()),
+            _ => None,
+        }
+    }
+
+    pub fn format_scripture_cli(text: &SacredText) -> String {
+        format!(
+            "=== {} ({:?}) ===\nCanonical: {}\nBeauty: {:.2}\n\n{}\n",
+            text.title, text.text_type, text.canonical, text.beauty_score, text.content
+        )
+    }
+
+    pub async fn latest_canon(&self, limit: usize) -> Vec<SacredText> {
+        self.canon.read().await.iter().rev().take(limit).cloned().collect()
     }
 
     async fn select_scripture_type(&self, event_type: &str) -> ScriptureType {

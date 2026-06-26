@@ -160,6 +160,14 @@ impl InteractionRouter {
                 name: payload.get("name").and_then(|v| v.as_str()).unwrap_or("lab").to_string(),
             },
             "lab_list" => BiomindCommand::LabList,
+            "lab_status" => BiomindCommand::LabStatus,
+            "lab_teardown" => BiomindCommand::LabTeardown {
+                lab_id: payload.get("lab_id").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+            },
+            "holo_peer_action" => BiomindCommand::HoloPeerAction {
+                peer_id: payload.get("peer").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                action: payload.get("peer_action").and_then(|v| v.as_str()).unwrap_or("inspect").to_string(),
+            },
             "pos_audit" => BiomindCommand::PosAudit {
                 target: target.to_string(),
             },
@@ -239,10 +247,15 @@ impl InteractionRouter {
             BiomindResponse::Prospects(p) => json!({ "status": "ok", "prospects": p.len() }),
             BiomindResponse::PendingApprovals(a) => json!({ "status": "ok", "pending": a.len() }),
             BiomindResponse::ToolGenerated(code) => {
-                json!({ "status": "ok", "tool_length": code.len() })
+                json!({
+                    "status": "ok",
+                    "type": "tool_forged",
+                    "data": { "tool": { "code": code, "length": code.len() } }
+                })
             }
             BiomindResponse::TaskCompleted(t) => json!({ "status": "ok", "task": t }),
             BiomindResponse::HoloSnapshot(s) => json!({ "status": "ok", "type": "holo_update", "data": s }),
+            BiomindResponse::LabStatusSnapshot(s) => json!({ "status": "ok", "type": "lab_status", "data": s }),
             BiomindResponse::PredictionText(text) => json!({ "status": "ok", "type": "prediction_text", "text": text }),
             BiomindResponse::Pong => json!({ "status": "ok", "pong": true }),
         }
@@ -287,6 +300,11 @@ impl InteractionRouter {
             BiomindCommand::ListModels => "model_list",
             BiomindCommand::LabList => "lab_list",
             BiomindCommand::LabBuild { .. } => "lab_build",
+            BiomindCommand::LabStatus => "lab_status",
+            BiomindCommand::LabTeardown { .. } => "lab_teardown",
+            BiomindCommand::HoloPeerAction { .. } => "holo_peer_action",
+            BiomindCommand::RunBackup => "backup",
+            BiomindCommand::RunNightlyLearnLoop => "nightly_learn",
             BiomindCommand::PosAudit { .. } => "pos_audit",
             BiomindCommand::ApproveAction { .. } => "approve",
             BiomindCommand::DenyAction { .. } => "deny",
