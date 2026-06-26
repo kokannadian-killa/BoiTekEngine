@@ -1,0 +1,29 @@
+[Unit]
+Description=BIOTEKENGINE encrypted backup (vault + taxonomy)
+Documentation=https://github.com/biotekengine/core
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=biotekengine
+Group=biotekengine
+WorkingDirectory=/var/lib/biotekengine
+
+Environment="RUST_LOG=info"
+Environment="BIOTEKENGINE_DATA_DIR=/var/lib/biotekengine/data"
+Environment="BIOTEKENGINE_CONFIG=/etc/biotekengine/biotekengine.toml"
+EnvironmentFile=-/etc/biotekengine/environment
+
+ExecStart=/usr/local/bin/biotekengine backup
+StandardOutput=append:/var/lib/biotekengine/logs/backup.log
+StandardError=append:/var/lib/biotekengine/logs/backup.log
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/biotekengine/data /var/lib/biotekengine/logs /var/lib/biotekengine/backups
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+# Authorized scope for local Docker stack (CP-33)
+# Mounted at /etc/biotekengine/scope.txt — used by init on first run
+127.0.0.1/32
+172.28.0.0/16

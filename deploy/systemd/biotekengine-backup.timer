@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily BIOTEKENGINE encrypted backup
+Documentation=https://github.com/biotekengine/core
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=biotekengine-backup.service
+
+[Install]
+WantedBy=timers.target
