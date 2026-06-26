@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BIOTEKENGINE v3.0 // THE NERVOUS SYSTEM</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --blood-deep: #0d0204;
+  --blood-wet: #1a0508;
+  --blood-fresh: #ff0033;
+  --blood-drip: #aa0018;
+  --cyan-blade: #00f0ff;
+  --magenta-venom: #ff00aa;
+  --acid-green: #00ff66;
+  --toxic-orange: #ff8800;
+  --violet-void: #8800ff;
+  --steel-dark: #08080c;
+  --steel-mid: #12121a;
+  --steel-light: #1e1e2d;
+  --text-dim: #445566;
+  --text-mid: #88aabb;
+  --text-bright: #c0d0e0;
+}
+
+body {
+  background: var(--blood-deep);
+  overflow: hidden;
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--cyan-blade);
+  width: 100vw;
+  height: 100vh;
+}
+
+#canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  position: fixed;
+  top: 0; left: 0;
+  z-index: 1;
+}
+
+/* Blood splatters */
+.blood-splatter {
+  position: fixed;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.08;
+  mix-blend-mode: screen;
+}
+.blood-1 { top: -50px; right: -30px; width: 300px; height: 300px; background: radial-gradient(circle at 60% 40%, var(--blood-fresh) 0%, transparent 70%); filter: blur(40px); }
+.blood-2 { bottom: -80px; left: -50px; width: 400px; height: 400px; background: radial-gradient(circle at 40% 60%, var(--blood-drip) 0%, transparent 60%); filter: blur(60px); }
+
+/* Scanlines & vignette */
+.scanlines {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 240, 255, 0.008) 2px, rgba(0, 240, 255, 0.008) 4px);
+  pointer-events: none;
+  z-index: 25;
+}
+.vignette {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(5,0,2,0.6) 100%);
+  pointer-events: none;
+  z-index: 24;
+}
+
+/* Top Navigation */
+.nav-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 42px;
+  background: linear-gradient(180deg, var(--steel-mid) 0%, var(--blood-deep) 100%);
+  border-bottom: 1px solid var(--blood-drip);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  z-index: 20;
+  box-shadow: 0 4px 20px rgba(255, 0, 50, 0.1);
+}
+.nav-title {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--blood-fresh);
+  text-shadow: 0 0 10px var(--blood-fresh), 0 0 20px rgba(255,0,50,0.3);
+  letter-spacing: 3px;
+  margin-right: 30px;
+}
+.nav-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+}
+.nav-tab {
+  padding: 8px 18px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  cursor: pointer;
+  transition: all 0.3s;
+  text-transform: uppercase;
+  position: relative;
+}
+.nav-tab:hover { color: var(--cyan-blade); text-shadow: 0 0 8px var(--cyan-blade); }
+.nav-tab.active {
+  color: var(--cyan-blade);
+  background: rgba(0, 240, 255, 0.05);
+  border-color: var(--cyan-blade);
+  border-bottom: 1px solid var(--blood-deep);
+  box-shadow: 0 0 15px rgba(0, 240, 255, 0.1), inset 0 0 10px rgba(0, 240, 255, 0.05);
+}
+.nav-tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px; left: 0; right: 0;
+  height: 2px;
+  background: var(--cyan-blade);
+  box-shadow: 0 0 8px var(--cyan-blade);
+}
+
+/* Connection status */
+.conn-status {
+  position: fixed;
+  top: 10px;
+  right: 20px;
+  z-index: 30;
+  font-size: 9px;
+  letter-spacing: 2px;
+  padding: 4px 10px;
+  border-radius: 2px;
+  border: 1px solid;
+  transition: all 0.3s;
+}
+.conn-status.online { color: var(--acid-green); border-color: var(--acid-green); background: rgba(0, 255, 100, 0.08); box-shadow: 0 0 10px rgba(0, 255, 100, 0.2); }
+.conn-status.offline { color: var(--blood-fresh); border-color: var(--blood-fresh); background: rgba(255, 0, 50, 0.08); animation: blink 1s infinite; }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+/* Side panels */
+.side-panel {
+  position: fixed;
+  top: 52px;
+  width: 280px;
+  background: rgba(13, 5, 8, 0.92);
+  border: 1px solid rgba(255, 0, 50, 0.15);
+  backdrop-filter: blur(8px);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 160px);
+}
+.side-panel-left { left: 10px; }
+.side-panel-right { right: 10px; }
+
+.panel-header {
+  padding: 10px 14px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: var(--blood-fresh);
+  border-bottom: 1px solid rgba(255, 0, 50, 0.2);
+  text-shadow: 0 0 6px rgba(255, 0, 50, 0.4);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.panel-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(255, 0, 50, 0.1);
+}
+.panel-tab {
+  padding: 4px 8px;
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-transform: uppercase;
+}
+.panel-tab:hover { color: var(--cyan-blade); }
+.panel-tab.active {
+  color: var(--cyan-blade);
+  background: rgba(0, 240, 255, 0.05);
+  border-color: rgba(0, 240, 255, 0.2);
+}
+
+.panel-body {
+  padding: 10px 14px;
+  overflow-y: auto;
+  flex: 1;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.panel-body::-webkit-scrollbar { width: 4px; }
+.panel-body::-webkit-scrollbar-track { background: transparent; }
+.panel-body::-webkit-scrollbar-thumb { background: rgba(255, 0, 50, 0.3); border-radius: 2px; }
+
+/* Knife items */
+.knife-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  font-size: 9px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.knife-item:hover { background: rgba(0, 240, 255, 0.03); }
+.knife-icon {
+  width: 24px;
+  height: 24px;
+  position: relative;
+  flex-shrink: 0;
+}
+.knife-blade {
+  position: absolute;
+  top: 2px; left: 6px;
+  width: 8px; height: 16px;
+  background: linear-gradient(180deg, var(--cyan-blade) 0%, transparent 100%);
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  box-shadow: 0 0 8px currentColor;
+}
+.knife-handle {
+  position: absolute;
+  bottom: 0; left: 5px;
+  width: 10px; height: 8px;
+  background: var(--steel-light);
+  border-radius: 1px;
+}
+.knife-drip {
+  position: absolute;
+  top: 18px; left: 9px;
+  width: 2px; height: 6px;
+  background: var(--blood-fresh);
+  border-radius: 0 0 2px 2px;
+  opacity: 0.7;
+  animation: drip 2s infinite;
+}
+@keyframes drip { 0%, 80% { height: 0; opacity: 0.7; } 90% { height: 6px; opacity: 0.7; } 100% { height: 8px; opacity: 0; } }
+.knife-name { color: var(--text-mid); flex: 1; }
+.knife-status {
+  font-size: 8px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  letter-spacing: 1px;
+}
+.status-ACTIVE { color: var(--cyan-blade); background: rgba(0, 240, 255, 0.08); border: 1px solid rgba(0, 240, 255, 0.2); box-shadow: 0 0 6px rgba(0, 240, 255, 0.1); }
+.status-PROC { color: var(--magenta-venom); background: rgba(255, 0, 170, 0.08); border: 1px solid rgba(255, 0, 170, 0.2); animation: pulse-magenta 1.5s infinite; }
+@keyframes pulse-magenta { 0%, 100% { box-shadow: 0 0 4px rgba(255,0,170,0.1); } 50% { box-shadow: 0 0 12px rgba(255,0,170,0.3); } }
+.status-ERROR { color: var(--blood-fresh); background: rgba(255, 0, 50, 0.08); border: 1px solid rgba(255, 0, 50, 0.3); box-shadow: 0 0 8px rgba(255, 0, 50, 0.2); }
+.status-DONE { color: var(--acid-green); background: rgba(0, 255, 100, 0.08); border: 1px solid rgba(0, 255, 100, 0.2); }
+.status-WARN { color: var(--toxic-orange); background: rgba(255, 136, 0, 0.08); border: 1px solid rgba(255, 136, 0, 0.2); }
+.status-IDLE { color: var(--text-dim); background: transparent; border: 1px solid rgba(68, 85, 102, 0.2); }
+
+/* Tooltip */
+.tooltip-container { position: relative; }
+.tooltip {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  margin-left: 8px;
+  width: 260px;
+  padding: 10px;
+  background: rgba(10, 10, 15, 0.98);
+  border: 1px solid var(--cyan-blade);
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 1.5;
+  color: var(--text-mid);
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.1);
+}
+.tooltip-container:hover .tooltip { opacity: 1; }
+.tooltip-title { color: var(--cyan-blade); font-family: 'Orbitron', sans-serif; font-size: 10px; margin-bottom: 6px; letter-spacing: 1px; }
+.tooltip-desc { margin-bottom: 6px; }
+.tooltip-meta { color: var(--text-dim); font-size: 8px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 4px; }
+.tooltip-meta span { color: var(--blood-fresh); margin-right: 8px; }
+
+/* Event log */
+.event-log { font-size: 9px; line-height: 1.6; }
+.event-line {
+  margin-bottom: 3px;
+  opacity: 0;
+  animation: fadeIn 0.4s forwards;
+  padding-left: 8px;
+  border-left: 2px solid transparent;
+}
+.event-line.type-info { border-left-color: var(--cyan-blade); color: var(--text-mid); }
+.event-line.type-ok { border-left-color: var(--acid-green); color: var(--acid-green); }
+.event-line.type-warn { border-left-color: var(--toxic-orange); color: var(--toxic-orange); }
+.event-line.type-err { border-left-color: var(--blood-fresh); color: var(--blood-fresh); text-shadow: 0 0 4px rgba(255,0,50,0.3); }
+.event-time { color: var(--text-dim); margin-right: 6px; }
+@keyframes fadeIn { to { opacity: 1; } }
+
+/* AI Chat */
+.chat-container { display: flex; flex-direction: column; height: 100%; }
+.chat-messages { flex: 1; overflow-y: auto; margin-bottom: 8px; }
+.chat-message {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 1.5;
+  max-width: 90%;
+}
+.chat-message.user {
+  align-self: flex-end;
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid rgba(0, 240, 255, 0.15);
+  color: var(--cyan-blade);
+  margin-left: auto;
+}
+.chat-message.ai {
+  align-self: flex-start;
+  background: rgba(255, 0, 50, 0.05);
+  border: 1px solid rgba(255, 0, 50, 0.15);
+  color: var(--text-bright);
+}
+.chat-message.system {
+  align-self: center;
+  background: rgba(136, 0, 255, 0.05);
+  border: 1px solid rgba(136, 0, 255, 0.15);
+  color: var(--violet-void);
+  font-size: 8px;
+  text-align: center;
+}
+.chat-input {
+  display: flex;
+  gap: 4px;
+}
+.chat-input input {
+  flex: 1;
+  background: rgba(21, 21, 31, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  color: var(--cyan-blade);
+  padding: 6px 10px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  outline: none;
+}
+.chat-input input:focus { border-color: var(--cyan-blade); box-shadow: 0 0 8px rgba(0, 240, 255, 0.1); }
+.chat-input button {
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid var(--cyan-blade);
+  color: var(--cyan-blade);
+  padding: 6px 12px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.chat-input button:hover { background: rgba(0, 240, 255, 0.2); }
+
+/* Thinking stream */
+.thinking-line {
+  margin-bottom: 4px;
+  font-size: 8px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+.thinking-line .tag {
+  display: inline-block;
+  padding: 1px 4px;
+  margin-right: 4px;
+  border-radius: 1px;
+  font-size: 7px;
+  letter-spacing: 1px;
+}
+.thinking-line .tag-system { background: rgba(0, 240, 255, 0.1); color: var(--cyan-blade); border: 1px solid rgba(0, 240, 255, 0.2); }
+.thinking-line .tag-action { background: rgba(255, 0, 170, 0.1); color: var(--magenta-venom); border: 1px solid rgba(255, 0, 170, 0.2); }
+.thinking-line .tag-warning { background: rgba(255, 136, 0, 0.1); color: var(--toxic-orange); border: 1px solid rgba(255, 136, 0, 0.2); }
+.thinking-line .tag-error { background: rgba(255, 0, 50, 0.1); color: var(--blood-fresh); border: 1px solid rgba(255, 0, 50, 0.2); }
+
+/* Metrics panel */
+.metric-group { margin-bottom: 10px; }
+.metric-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 8px;
+  letter-spacing: 2px;
+  color: var(--cyan-blade);
+  margin-bottom: 6px;
+  opacity: 0.7;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.1);
+  padding-bottom: 2px;
+}
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 9px;
+}
+.metric-label { color: var(--text-dim); }
+.metric-value { color: var(--text-mid); font-weight: bold; }
+.metric-track {
+  height: 3px;
+  background: rgba(0, 40, 60, 0.4);
+  border: 1px solid rgba(0, 240, 255, 0.08);
+  position: relative;
+  margin-bottom: 6px;
+}
+.metric-fill {
+  height: 100%;
+  transition: width 0.6s ease;
+  position: relative;
+}
+.metric-fill::after {
+  content: '';
+  position: absolute;
+  right: 0; top: -2px;
+  width: 4px; height: 7px;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+
+/* Search panel */
+.search-input {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.search-input input {
+  flex: 1;
+  background: rgba(21, 21, 31, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  color: var(--cyan-blade);
+  padding: 6px 10px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  outline: none;
+}
+.search-input input:focus { border-color: var(--cyan-blade); }
+.search-input button {
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid var(--cyan-blade);
+  color: var(--cyan-blade);
+  padding: 6px 12px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  cursor: pointer;
+}
+.search-result {
+  padding: 6px;
+  margin-bottom: 4px;
+  background: rgba(21, 21, 31, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--cyan-blade);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.search-result:hover { background: rgba(0, 240, 255, 0.03); border-left-color: var(--acid-green); }
+.search-result-title { color: var(--text-bright); font-size: 9px; margin-bottom: 2px; }
+.search-result-type { color: var(--text-dim); font-size: 7px; text-transform: uppercase; letter-spacing: 1px; }
+.search-result-score { color: var(--acid-green); font-size: 8px; float: right; }
+.search-result-content { color: var(--text-mid); font-size: 8px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Integration panel */
+.integration-item {
+  padding: 6px;
+  margin-bottom: 4px;
+  background: rgba(21, 21, 31, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--violet-void);
+}
+.integration-name { color: var(--text-bright); font-size: 9px; margin-bottom: 2px; }
+.integration-url { color: var(--text-dim); font-size: 8px; margin-bottom: 2px; word-break: break-all; }
+.integration-stats { display: flex; gap: 8px; font-size: 8px; }
+.integration-stats .ok { color: var(--acid-green); }
+.integration-stats .fail { color: var(--blood-fresh); }
+.integration-stats .circuit { color: var(--toxic-orange); }
+
+/* Scheduler panel */
+.scheduler-job {
+  padding: 6px;
+  margin-bottom: 4px;
+  background: rgba(21, 21, 31, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  border-left: 2px solid var(--magenta-venom);
+}
+.scheduler-job-name { color: var(--text-bright); font-size: 9px; margin-bottom: 2px; }
+.scheduler-job-cron { color: var(--text-dim); font-size: 8px; margin-bottom: 2px; }
+.scheduler-job-next { color: var(--cyan-blade); font-size: 8px; }
+.scheduler-job-status { float: right; font-size: 8px; padding: 1px 4px; border-radius: 1px; }
+.scheduler-job-status.enabled { color: var(--acid-green); border: 1px solid rgba(0, 255, 100, 0.2); }
+.scheduler-job-status.disabled { color: var(--text-dim); border: 1px solid rgba(68, 85, 102, 0.2); }
+
+/* Form elements */
+.form-group { margin-bottom: 8px; }
+.form-label { display: block; color: var(--text-dim); font-size: 8px; letter-spacing: 1px; margin-bottom: 2px; text-transform: uppercase; }
+.form-input {
+  width: 100%;
+  background: rgba(21, 21, 31, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  color: var(--cyan-blade);
+  padding: 5px 8px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  outline: none;
+}
+.form-input:focus { border-color: var(--cyan-blade); }
+.form-button {
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid var(--cyan-blade);
+  color: var(--cyan-blade);
+  padding: 5px 12px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: 100%;
+  margin-top: 4px;
+}
+.form-button:hover { background: rgba(0, 240, 255, 0.2); }
+.form-button.danger { border-color: var(--blood-fresh); color: var(--blood-fresh); background: rgba(255, 0, 50, 0.05); }
+.form-button.danger:hover { background: rgba(255, 0, 50, 0.15); }
+
+/* Prometheus preview */
+.prometheus-text {
+  font-size: 8px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  background: rgba(0, 0, 0, 0.3);
+  padding: 6px;
+  border: 1px solid rgba(0, 240, 255, 0.1);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.prometheus-text .metric-name { color: var(--cyan-blade); }
+.prometheus-text .metric-value { color: var(--acid-green); }
+.prometheus-text .metric-help { color: var(--text-dim); opacity: 0.7; }
+
+/* Bottom metrics bar */
+.metrics-bar {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: 80px;
+  background: linear-gradient(0deg, rgba(13,5,8,0.95) 0%, transparent 100%);
+  border-top: 1px solid rgba(255, 0, 50, 0.15);
+  display: flex;
+  padding: 10px 20px;
+  gap: 20px;
+  z-index: 15;
+  pointer-events: none;
+}
+.metrics-bar > * { pointer-events: auto; }
+
+/* Command bar */
+.command-bar {
+  position: fixed;
+  bottom: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  z-index: 16;
+}
+.cmd-btn {
+  padding: 8px 20px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 10px;
+  letter-spacing: 2px;
+  background: rgba(21, 21, 31, 0.9);
+  border: 1px solid;
+  cursor: pointer;
+  transition: all 0.3s;
+  text-transform: uppercase;
+}
+.cmd-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 15px currentColor; }
+.cmd-btn-dream { color: var(--violet-void); border-color: var(--violet-void); }
+.cmd-btn-heal { color: var(--acid-green); border-color: var(--acid-green); }
+.cmd-btn-swarm { color: var(--blood-fresh); border-color: var(--blood-fresh); }
+.cmd-btn-report { color: var(--cyan-blade); border-color: var(--cyan-blade); }
+.cmd-btn-metrics { color: var(--toxic-orange); border-color: var(--toxic-orange); }
+
+/* Task progress */
+.task-progress {
+  position: fixed;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 400px;
+  background: rgba(13, 5, 8, 0.95);
+  border: 1px solid var(--cyan-blade);
+  padding: 12px 16px;
+  z-index: 50;
+  display: none;
+  box-shadow: 0 0 30px rgba(0, 240, 255, 0.1);
+}
+.task-progress.active { display: block; }
+.task-progress-title { font-family: 'Orbitron', sans-serif; font-size: 10px; color: var(--cyan-blade); margin-bottom: 8px; letter-spacing: 2px; }
+.task-progress-bar { height: 4px; background: rgba(0, 40, 60, 0.4); border: 1px solid rgba(0, 240, 255, 0.1); position: relative; }
+.task-progress-fill { height: 100%; background: linear-gradient(90deg, var(--cyan-blade), var(--magenta-venom)); width: 0%; transition: width 0.3s ease; position: relative; }
+.task-progress-fill::after { content: ''; position: absolute; right: 0; top: -2px; width: 6px; height: 8px; background: var(--cyan-blade); box-shadow: 0 0 10px var(--cyan-blade); }
+.task-progress-shimmer { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.3), transparent); animation: shimmer 1.5s infinite; }
+@keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+/* Report modal */
+.report-modal {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(5, 0, 2, 0.95);
+  z-index: 100;
+  display: none;
+  flex-direction: column;
+  padding: 40px;
+  overflow-y: auto;
+}
+.report-modal.active { display: flex; }
+.report-modal-close {
+  position: fixed;
+  top: 20px; right: 20px;
+  color: var(--blood-fresh);
+  font-size: 20px;
+  cursor: pointer;
+  z-index: 101;
+  background: none;
+  border: 1px solid var(--blood-fresh);
+  padding: 4px 12px;
+  font-family: 'Share Tech Mono', monospace;
+}
+.report-modal-close:hover { background: rgba(255, 0, 50, 0.1); }
+.report-content {
+  max-width: 900px;
+  margin: 0 auto;
+  color: var(--text-bright);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  font-family: 'Share Tech Mono', monospace;
+}
+
+/* Corner accents */
+.corner { position: fixed; width: 40px; height: 40px; pointer-events: none; z-index: 20; }
+.corner-tl { top: 50px; left: 300px; border-top: 2px solid var(--cyan-blade); border-left: 2px solid var(--cyan-blade); opacity: 0.3; }
+.corner-tr { top: 50px; right: 300px; border-top: 2px solid var(--cyan-blade); border-right: 2px solid var(--cyan-blade); opacity: 0.3; }
+.corner-bl { bottom: 90px; left: 300px; border-bottom: 2px solid var(--cyan-blade); border-left: 2px solid var(--cyan-blade); opacity: 0.3; }
+.corner-br { bottom: 90px; right: 300px; border-bottom: 2px solid var(--cyan-blade); border-right: 2px solid var(--cyan-blade); opacity: 0.3; }
+
+/* Center reticle */
+.reticle {
+  position: fixed;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 240px; height: 240px;
+  pointer-events: none;
+  z-index: 8;
+}
+.reticle-ring { position: absolute; border: 1px solid rgba(0, 240, 255, 0.06); border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.reticle-ring-1 { width: 100%; height: 100%; }
+.reticle-ring-2 { width: 70%; height: 70%; border-color: rgba(255, 0, 50, 0.04); }
+.reticle-ring-3 { width: 40%; height: 40%; border-color: rgba(0, 255, 100, 0.05); }
+.reticle-core {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 4px; height: 4px;
+  background: var(--blood-fresh);
+  border-radius: 50%;
+  box-shadow: 0 0 15px var(--blood-fresh), 0 0 30px rgba(255,0,50,0.3);
+  animation: core-pulse 2s ease-in-out infinite;
+}
+@keyframes core-pulse { 0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 50% { transform: translate(-50%, -50%) scale(1.5); opacity: 0.6; } }
+
+/* Export toolbar */
+.export-toolbar {
+  position: fixed;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  z-index: 16;
+  background: rgba(13, 5, 8, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.15);
+  padding: 4px;
+}
+.export-btn {
+  padding: 4px 10px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 8px;
+  letter-spacing: 1px;
+  background: transparent;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: all 0.2s;
+  text-transform: uppercase;
+}
+.export-btn:hover { color: var(--cyan-blade); border-color: var(--cyan-blade); background: rgba(0, 240, 255, 0.05); }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div class="blood-splatter blood-1"></div>
+<div class="blood-splatter blood-2"></div>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<div class="corner corner-tl"></div>
+<div class="corner corner-tr"></div>
+<div class="corner corner-bl"></div>
+<div class="corner corner-br"></div>
+
+<div class="conn-status offline" id="conn-status">OFFLINE</div>
+
+<!-- Top Navigation -->
+<div class="nav-bar">
+  <div class="nav-title">BIOTEKENGINE v3.0</div>
+  <div class="nav-tabs">
+    <div class="nav-tab active" onclick="switchMainTab(this, 'discovery')">DISCOVERY</div>
+    <div class="nav-tab" onclick="switchMainTab(this, 'integrations')">INTEGRATIONS</div>
+    <div class="nav-tab" onclick="switchMainTab(this, 'scheduler')">SCHEDULER</div>
+    <div class="nav-tab" onclick="switchMainTab(this, 'terminal')">TERMINAL</div>
+    <div class="nav-tab" onclick="switchMainTab(this, 'bridge')">BRIDGE</div>
+  </div>
+</div>
+
+<!-- Export Toolbar -->
+<div class="export-toolbar" id="export-toolbar">
+  <button class="export-btn" onclick="exportGraph('dot')">EXPORT DOT</button>
+  <button class="export-btn" onclick="exportGraph('d3')">EXPORT D3 JSON</button>
+  <button class="export-btn" onclick="exportSearch('meili')">EXPORT MEILI</button>
+  <button class="export-btn" onclick="exportSearch('es')">EXPORT ES</button>
+  <button class="export-btn" onclick="showMetrics()">METRICS</button>
+</div>
+
+<!-- Left Panel -->
+<div class="side-panel side-panel-left" id="left-panel">
+  <div class="panel-header">
+    <span>// COMMAND DECK</span>
+  </div>
+  <div class="panel-tabs">
+    <div class="panel-tab active" onclick="switchLeftTab(this, 'blades')">BLADES</div>
+    <div class="panel-tab" onclick="switchLeftTab(this, 'dry')">DRY</div>
+    <div class="panel-tab" onclick="switchLeftTab(this, 'knowledge')">KNOW</div>
+    <div class="panel-tab" onclick="switchLeftTab(this, 'approvals')">APPR</div>
+    <div class="panel-tab" onclick="switchLeftTab(this, 'integrations')">INTG</div>
+    <div class="panel-tab" onclick="switchLeftTab(this, 'scheduler')">SCHD</div>
+  </div>
+  <div class="panel-body" id="left-panel-body">
+    <!-- Content populated by JS -->
+  </div>
+</div>
+
+<!-- Right Panel -->
+<div class="side-panel side-panel-right" id="right-panel">
+  <div class="panel-header">
+    <span>// COGNITIVE STREAM</span>
+  </div>
+  <div class="panel-tabs">
+    <div class="panel-tab active" onclick="switchRightTab(this, 'events')">EVENTS</div>
+    <div class="panel-tab" onclick="switchRightTab(this, 'chat')">CHAT</div>
+    <div class="panel-tab" onclick="switchRightTab(this, 'thinking')">THINK</div>
+    <div class="panel-tab" onclick="switchRightTab(this, 'metrics')">METRICS</div>
+    <div class="panel-tab" onclick="switchRightTab(this, 'search')">SEARCH</div>
+  </div>
+  <div class="panel-body" id="right-panel-body">
+    <!-- Content populated by JS -->
+  </div>
+</div>
+
+<!-- Center Reticle -->
+<div class="reticle">
+  <div class="reticle-ring reticle-ring-1"></div>
+  <div class="reticle-ring reticle-ring-2"></div>
+  <div class="reticle-ring reticle-ring-3"></div>
+  <div class="reticle-core"></div>
+</div>
+
+<!-- Task Progress -->
+<div class="task-progress" id="task-progress">
+  <div class="task-progress-title" id="task-progress-title">OPERATION IN PROGRESS</div>
+  <div class="task-progress-bar">
+    <div class="task-progress-fill" id="task-progress-fill" style="width:0%">
+      <div class="task-progress-shimmer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Report Modal -->
+<div class="report-modal" id="report-modal">
+  <button class="report-modal-close" onclick="closeReport()">[ CLOSE ]</button>
+  <div class="report-content" id="report-content"></div>
+</div>
+
+<!-- Bottom Metrics -->
+<div class="metrics-bar">
+  <div class="metric-group">
+    <div class="metric-title">// CPU LOAD</div>
+    <div class="metric-row"><span class="metric-label">GENESIS KERNEL</span><span class="metric-value" id="cpu-kernel">12%</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-kernel" style="width:12%; background:var(--cyan-blade); color:var(--cyan-blade);"></div></div>
+    <div class="metric-row"><span class="metric-label">HYPERGRAPH</span><span class="metric-value" id="cpu-cortex">34%</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-cortex" style="width:34%; background:var(--magenta-venom); color:var(--magenta-venom);"></div></div>
+  </div>
+  <div class="metric-group">
+    <div class="metric-title">// MEMORY</div>
+    <div class="metric-row"><span class="metric-label">KNOWLEDGE GRAPH</span><span class="metric-value" id="mem-graph">142MB</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-graph" style="width:28%; background:var(--cyan-blade); color:var(--cyan-blade);"></div></div>
+    <div class="metric-row"><span class="metric-label">SANDBOX POOL</span><span class="metric-value" id="mem-sandbox">67MB</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-sandbox" style="width:45%; background:var(--toxic-orange); color:var(--toxic-orange);"></div></div>
+  </div>
+  <div class="metric-group">
+    <div class="metric-title">// GRAPH STATE</div>
+    <div class="metric-row"><span class="metric-label">NODES</span><span class="metric-value" id="stat-nodes">1,247</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-nodes" style="width:62%; background:var(--cyan-blade); color:var(--cyan-blade);"></div></div>
+    <div class="metric-row"><span class="metric-label">EDGES</span><span class="metric-value" id="stat-edges">3,891</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-edges" style="width:78%; background:var(--magenta-venom); color:var(--magenta-venom);"></div></div>
+  </div>
+  <div class="metric-group">
+    <div class="metric-title">// SWARM STATUS</div>
+    <div class="metric-row"><span class="metric-label">ACTIVE AGENTS</span><span class="metric-value" id="stat-agents">7</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-agents" style="width:35%; background:var(--acid-green); color:var(--acid-green);"></div></div>
+    <div class="metric-row"><span class="metric-label">PENDING PROPOSALS</span><span class="metric-value" id="stat-proposals">3</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-proposals" style="width:14%; background:var(--toxic-orange); color:var(--toxic-orange);"></div></div>
+  </div>
+  <div class="metric-group">
+    <div class="metric-title">// INTEGRATIONS</div>
+    <div class="metric-row"><span class="metric-label">WEBHOOKS</span><span class="metric-value" id="stat-webhooks">0/0</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-webhooks" style="width:0%; background:var(--violet-void); color:var(--violet-void);"></div></div>
+    <div class="metric-row"><span class="metric-label">ALERTS</span><span class="metric-value" id="stat-alerts">0</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-alerts" style="width:0%; background:var(--blood-fresh); color:var(--blood-fresh);"></div></div>
+  </div>
+</div>
+
+<!-- Command Bar -->
+<div class="command-bar">
+  <button class="cmd-btn cmd-btn-dream" onclick="sendCmd('dream')">DREAM</button>
+  <button class="cmd-btn cmd-btn-heal" onclick="sendCmd('heal')">HEAL</button>
+  <button class="cmd-btn cmd-btn-swarm" onclick="sendCmd('swarm')">SWARM</button>
+  <button class="cmd-btn cmd-btn-report" onclick="sendCmd('report')">REPORT</button>
+  <button class="cmd-btn cmd-btn-metrics" onclick="sendCmd('metrics')">METRICS</button>
+</div>
+
+<script>
+
+// ===== WEBSOCKET BRIDGE =====
+let ws = null;
+let reconnectInterval = 3000;
+let connStatus = document.getElementById('conn-status');
+
+function connectWS() {
+  ws = new WebSocket('ws://localhost:8765');
+  ws.onopen = () => {
+    connStatus.textContent = 'ONLINE';
+    connStatus.className = 'conn-status online';
+    addEvent('BIOTEKENGINE bridge established — organism online', 'ok');
+    ws.send(JSON.stringify({action: 'ping'}));
+  };
+  ws.onclose = () => {
+    connStatus.textContent = 'OFFLINE';
+    connStatus.className = 'conn-status offline';
+    addEvent('BIOTEKENGINE bridge severed — reconnecting...', 'err');
+    setTimeout(connectWS, reconnectInterval);
+  };
+  ws.onerror = (e) => {
+    addEvent('WebSocket error: ' + e.message, 'err');
+  };
+  ws.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      handleWSMessage(data);
+    } catch(err) {
+      addEvent('Malformed message: ' + e.data.substring(0, 80), 'err');
+    }
+  };
+}
+
+function handleWSMessage(data) {
+  if (data.type === 'pong') return;
+  if (data.type === 'connected') {
+    addEvent(data.message, 'ok');
+    return;
+  }
+  if (data.type === 'state') {
+    updateMetrics(data.metrics);
+    updateHealth(data.health);
+    updateWebhooks(data.webhooks);
+    updateScheduler(data.scheduler);
+    updateSearchStats(data.search_stats);
+    return;
+  }
+  if (data.type === 'metrics') {
+    updateMetrics(data.data);
+    return;
+  }
+  if (data.type === 'health') {
+    updateHealth(data.data);
+    return;
+  }
+  if (data.type === 'findings') {
+    addEvent('Findings updated: ' + (data.data.findings ? data.data.findings.length : 0) + ' total', 'info');
+    return;
+  }
+  if (data.type === 'predictions') {
+    addEvent('Predictions updated: ' + (data.data.predictions ? data.data.predictions.length : 0) + ' total', 'info');
+    return;
+  }
+  if (data.type === 'dream_result') {
+    hideProgress();
+    addEvent('Dream cycle complete — ' + (data.data.count || 0) + ' hypotheses generated', 'ok');
+    return;
+  }
+  if (data.type === 'swarm_result') {
+    hideProgress();
+    addEvent('Swarm campaign complete — ' + (data.data.count || 0) + ' findings confirmed', data.data.count > 0 ? 'ok' : 'warn');
+    return;
+  }
+  if (data.type === 'heal_result') {
+    hideProgress();
+    addEvent('Healing complete — ' + (data.data.healed ? data.data.healed.length : 0) + ' organs restored', 'ok');
+    return;
+  }
+  if (data.type === 'holo_update') {
+    applyHoloUpdate(data.data || data);
+    return;
+  }
+  if (data.type === 'audit_report_ready') {
+    hideProgress();
+    showReport(data.data.report || data.report || 'Report ready');
+    addEvent('REPORT READY — post-audit deliverable generated', 'ok');
+    return;
+  }
+  if (data.type === 'learn_result') {
+    hideProgress();
+    addEvent('Learning cycle complete', 'ok');
+    return;
+  }
+  if (data.type === 'search_result') {
+    displaySearchResults(data.data);
+    return;
+  }
+  if (data.type === 'prediction_result') {
+    hideProgress();
+    addEvent('Prediction: ' + JSON.stringify(data.data).substring(0, 120), 'info');
+    return;
+  }
+  if (data.type === 'webhook_status') {
+    updateWebhooks(data.data.webhooks);
+    return;
+  }
+  if (data.type === 'scheduler_status') {
+    updateScheduler(data.data);
+    return;
+  }
+  if (data.type === 'export_dot' || data.type === 'export_d3') {
+    addEvent('Export ready — ' + data.type, 'ok');
+    return;
+  }
+  if (data.type === 'alert_result') {
+    addEvent('Alert dispatched', 'ok');
+    return;
+  }
+  if (data.type === 'error') {
+    hideProgress();
+    addEvent('Error: ' + data.error, 'err');
+    return;
+  }
+  addEvent('Received: ' + data.type, 'info');
+}
+
+function sendCmd(action, params = {}) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    addEvent('Cannot send — organism offline', 'err');
+    return;
+  }
+  showProgress(action.toUpperCase());
+  ws.send(JSON.stringify({action, ...params}));
+  addEvent('Command dispatched: ' + action.toUpperCase(), 'info');
+}
+
+function showProgress(title) {
+  const el = document.getElementById('task-progress');
+  document.getElementById('task-progress-title').textContent = title + ' — EXECUTING';
+  document.getElementById('task-progress-fill').style.width = '30%';
+  el.classList.add('active');
+  setTimeout(() => document.getElementById('task-progress-fill').style.width = '70%', 500);
+}
+
+function hideProgress() {
+  document.getElementById('task-progress-fill').style.width = '100%';
+  setTimeout(() => {
+    document.getElementById('task-progress').classList.remove('active');
+    document.getElementById('task-progress-fill').style.width = '0%';
+  }, 400);
+}
+
+// ===== PANEL SWITCHING =====
+let leftTab = 'blades';
+let rightTab = 'events';
+let mainTab = 'discovery';
+
+function switchLeftTab(el, tab) {
+  document.querySelectorAll('.side-panel-left .panel-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  leftTab = tab;
+  renderLeftPanel();
+}
+
+function switchRightTab(el, tab) {
+  document.querySelectorAll('.side-panel-right .panel-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  rightTab = tab;
+  renderRightPanel();
+}
+
+function switchMainTab(el, tab) {
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  mainTab = tab;
+}
+
+// ===== LEFT PANEL RENDERERS =====
+const KNIFE_DATA = [
+  {name:'NUDGE',desc:'Gentle service probe. Sends minimal packets to detect live hosts without triggering IDS thresholds. Ideal for initial reconnaissance of sensitive networks.',meta:'STEALTH: HIGH | NOISE: MINIMAL | DURATION: 2s'},
+  {name:'COLD RESET',desc:'Forces a graceful service restart to observe recovery behavior, error handling, and state leakage. Captures stack traces and memory dumps during restart.',meta:'IMPACT: MEDIUM | SAFE: YES | DURATION: 5s'},
+  {name:'DEEP PROBE',desc:'Deep packet inspection and protocol anomaly detection. Analyzes handshake sequences, payload structures, and state machine transitions for protocol-level vulnerabilities.',meta:'DEPTH: FULL | PROTOCOL: ANY | DURATION: 15s'},
+  {name:'GENESIS KERNEL',desc:'The brainstem of BIOTEKENGINE. Self-introspection engine monitoring the organism's own health, cognitive safeguards, and recursive self-model integrity.',meta:'CRITICAL: YES | AUTO: YES | STATUS: ACTIVE'},
+  {name:'HYPERGRAPH',desc:'Living knowledge graph storing all findings, predictions, assets, and mitigations. Grows with every engagement. Full sled persistence with time-travel capability.',meta:'PERSISTENT: YES | NODES: LIVE | BACKUP: AUTO'},
+  {name:'SWARM FORGE',desc:'Dynamic tool synthesis engine. Reads hypergraph context and generates custom scanners, payloads, and proof-of-concept scripts tailored to target environments.',meta:'OUTPUT: CUSTOM | COMPILE: JIT | SAFETY: SANDBOX'},
+  {name:'DREAM ENGINE',desc:'Predictive adversarial simulation. Traverses the hypergraph to generate attack path hypotheses with confidence scoring. Runs at 1000x speed in simulation space.',meta:'PREDICTIVE: YES | CONFIDENCE: 0.85 | SPEED: 1000x'},
+  {name:'RESONANCE FIELD',desc:'Quantum-inspired error correction. Holds hypotheses in superposition, collapses high-confidence findings. Entanglement protocol for distributed knowledge resonance.',meta:'ENTROPY: 0.15 | LEARN: ADAPTIVE | DECOHERENCE: CONTROLLED'},
+  {name:'LILITH CORE',desc:'Local AI cognition bridge to Dolphin 3.0 GGUF. All inference runs offline. No data leaves the machine. Context-aware queries with hypergraph RAG.',meta:'MODEL: dolphin3.0-llama3.2-3b | OFFLINE: YES | RAG: ENABLED'},
+  {name:'PHANTOM PERSIST',desc:'Adversarial simulation bot. Tests client EDR/SIEM evasion, then reports exactly how it bypassed detection. Ethical hacking with full disclosure.',meta:'STEALTH: ADAPTIVE | ETHICAL: YES | EDR: TESTED'},
+  {name:'ZEBRA PROBE',desc:'Specialized Zebra TC53/TC72 scanner. Tests MDM policies, firmware integrity, Android enterprise isolation, and peripheral security boundaries.',meta:'TARGET: ZEBRA | MDM: TEST | FIRMWARE: VERIFY'},
+  {name:'NEON BLADE',desc:'Web app attack surface mapper. Auto-detects XSS, SQLi, SSRF, IDOR, LFI, XXE via context-aware payloads. Auth bypass testing with safe proof-of-concept.',meta:'VECTORS: 6+ | AUTH: BYPASS TEST | SAFE: YES'},
+  {name:'SANDBOX RUN',desc:'Isolated execution environment for untrusted payloads. Firecracker microVM with 100ms cold start. Automatic memory snapshot and rollback.',meta:'ISOLATION: MICROVM | TIMEOUT: 30s | ROLLBACK: AUTO'},
+  {name:'VAULT SEAL',desc:'AES-256-GCM encryption at rest. Every audit entry, finding, and prediction is sealed. Key rotation support. Subkey derivation for compartmentalization.',meta:'CIPHER: AES-256-GCM | KEY ROTATION: YES | COMPARTMENT: YES'},
+  {name:'TIME TRAVEL',desc:'Hypergraph versioning with encrypted snapshots. Diff any two states. Lineage chain from genesis to present. Auto-snapshot every 60 minutes.',meta:'VERSIONING: YES | DIFF: ENABLED | AUTO: 60min'},
+  {name:'PATTERN RECOG',desc:'Cross-domain pattern recognition. Finds temporal cycles, causal chains, fractal structures, and phase transitions across all knowledge domains.',meta:'DOMAINS: ALL | CYCLES: YES | FRACTALS: YES'},
+  {name:'PREDICTIVE ENG',desc:'Ultimate prediction engine. Forecasts vulnerabilities, market trends, social media virality, technology adoption, and exploit timelines using multi-modal synthesis.',meta:'MODES: 7 | CONFIDENCE: CALIBRATED | ANYTHING: YES'},
+  {name:'WEBHOOK DISPATCH',desc:'Jira, ServiceNow, Slack, and generic webhook dispatcher. Circuit breaker protection. Retry with exponential backoff. Event filtering by type.',meta:'ENDPOINTS: 4+ | CIRCUIT: YES | RETRY: EXPONENTIAL'},
+  {name:'ALERT NERVOUS',desc:'Email and SMS alerting system. SMTP with TLS. Twilio-compatible SMS. Severity-based routing. Rate limiting. HTML-formatted alert templates.',meta:'EMAIL: SMTP+TLS | SMS: TWILIO | RATE: 5min'},
+  {name:'SEARCH INDEX',desc:'Full-text inverted index with TF-IDF scoring. Meilisearch and Elasticsearch bulk export. AND/OR/NOT query syntax. Stop word filtering.',meta:'ENGINE: INVERTED | EXPORT: MEILI/ES | QUERY: BOOLEAN'},
+];
+
+function renderLeftPanel() {
+  const body = document.getElementById('left-panel-body');
+  if (leftTab === 'blades') {
+    body.innerHTML = KNIFE_DATA.map(k => `
+      <div class="knife-item tooltip-container">
+        <div class="knife-icon">
+          <div class="knife-blade" style="background:linear-gradient(180deg,var(--cyan-blade),transparent);box-shadow:0 0 8px var(--cyan-blade)"></div>
+          <div class="knife-handle"></div>
+        </div>
+        <span class="knife-name">${k.name}</span>
+        <span class="knife-status status-ACTIVE">ACTIVE</span>
+        <div class="tooltip">
+          <div class="tooltip-title">// ${k.name}</div>
+          <div class="tooltip-desc">${k.desc}</div>
+          <div class="tooltip-meta"><span>META</span>${k.meta}</div>
+        </div>
+      </div>
+    `).join('');
+  } else if (leftTab === 'dry') {
+    body.innerHTML = `
+      <div style="margin-bottom:10px; color:var(--acid-green); font-size:9px; letter-spacing:1px;">// DUMMY TARGET ENVIRONMENTS</div>
+      ${['Web Application (DVWA)', 'API Server (Postman Echo)', 'Android Emulator (AVD)', 'iOS Simulator (Xcode)', 'Zebra Firmware (Mock)', 'POS Terminal (Sim)', 'Network Stack (Mininet)', 'Auth Service (Keycloak)'].map(t => `
+        <div class="knife-item" style="cursor:pointer;" onclick="sendCmd('dry_dummy', {target:'${t}'})">
+          <div class="knife-icon"><div class="knife-blade" style="background:linear-gradient(180deg,var(--acid-green),transparent)"></div><div class="knife-handle"></div></div>
+          <span class="knife-name">${t}</span>
+          <span class="knife-status status-DONE">SAFE</span>
+        </div>
+      `).join('')}
+      <div style="margin-top:10px; padding:6px; border:1px solid var(--acid-green); color:var(--acid-green); text-align:center; cursor:pointer; font-size:9px; letter-spacing:2px;" onclick="sendCmd('dry_all')">
+        [ RUN ALL DRY TESTS ]
+      </div>
+    `;
+  } else if (leftTab === 'knowledge') {
+    body.innerHTML = `
+      <div style="margin-bottom:8px; color:var(--cyan-blade); font-size:9px;">// KNOWLEDGE TAXONOMY</div>
+      <div style="font-size:8px; color:var(--text-dim); margin-bottom:8px;">Anonymized patterns — no client data</div>
+      <div class="knife-item"><span class="knife-name">Vulnerability Patterns</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*50)+20}</span></div>
+      <div class="knife-item"><span class="knife-name">System Architectures</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*30)+10}</span></div>
+      <div class="knife-item"><span class="knife-name">Hardware Profiles</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*15)+5}</span></div>
+      <div class="knife-item"><span class="knife-name">Attack Techniques</span><span class="knife-status status-ACTIVE">${Math.floor(Math.random()*40)+15}</span></div>
+      <div class="knife-item"><span class="knife-name">Mitigation Patterns</span><span class="knife-status status-DONE">${Math.floor(Math.random()*25)+8}</span></div>
+    `;
+  } else if (leftTab === 'approvals') {
+    body.innerHTML = `
+      <div style="margin-bottom:8px; color:var(--blood-fresh); font-size:9px;">// PENDING APPROVALS</div>
+      <div style="font-size:8px; color:var(--text-dim); margin-bottom:8px;">All destructive actions require human consent</div>
+      <div class="knife-item">
+        <span class="knife-name">Swarm: example.com</span>
+        <span class="knife-status status-WARN">PENDING</span>
+      </div>
+      <div style="display:flex; gap:4px; margin-top:4px;">
+        <button style="flex:1; background:rgba(0,255,100,0.1); border:1px solid var(--acid-green); color:var(--acid-green); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('approve', {id:'swarm-1'})">APPROVE</button>
+        <button style="flex:1; background:rgba(255,0,50,0.1); border:1px solid var(--blood-fresh); color:var(--blood-fresh); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('deny', {id:'swarm-1'})">DENY</button>
+        <button style="flex:1; background:rgba(255,170,0,0.1); border:1px solid var(--toxic-orange); color:var(--toxic-orange); padding:4px; font-family:inherit; font-size:8px; cursor:pointer;" onclick="sendCmd('dry_dummy', {target:'example.com'})">DRY</button>
+      </div>
+    `;
+  } else if (leftTab === 'integrations') {
+    body.innerHTML = `
+      <div style="margin-bottom:8px; color:var(--violet-void); font-size:9px;">// WEBHOOK ENDPOINTS</div>
+      <div id="webhook-list">
+        <div style="font-size:8px; color:var(--text-dim); margin-bottom:8px;">No webhooks configured. Use CLI to add.</div>
+      </div>
+      <div style="margin-top:10px; margin-bottom:8px; color:var(--blood-fresh); font-size:9px;">// ALERT CHANNELS</div>
+      <div class="knife-item"><span class="knife-name">SMTP Email</span><span class="knife-status status-IDLE">NOT CONFIG</span></div>
+      <div class="knife-item"><span class="knife-name">SMS (Twilio)</span><span class="knife-status status-IDLE">NOT CONFIG</span></div>
+      <div style="margin-top:10px; padding:6px; border:1px solid var(--violet-void); color:var(--violet-void); text-align:center; cursor:pointer; font-size:9px; letter-spacing:2px;" onclick="sendCmd('alert_test', {severity:'warning', message:'Test alert from GUI'})">
+        [ SEND TEST ALERT ]
+      </div>
+    `;
+  } else if (leftTab === 'scheduler') {
+    body.innerHTML = `
+      <div style="margin-bottom:8px; color:var(--magenta-venom); font-size:9px;">// SCHEDULED JOBS</div>
+      <div id="scheduler-list">
+        <div style="font-size:8px; color:var(--text-dim);">Loading scheduler status...</div>
+      </div>
+      <div style="margin-top:10px; padding:6px; border:1px solid var(--magenta-venom); color:var(--magenta-venom); text-align:center; cursor:pointer; font-size:9px; letter-spacing:2px;" onclick="sendCmd('scheduler_status')">
+        [ REFRESH STATUS ]
+      </div>
+    `;
+  }
+}
+
+// ===== RIGHT PANEL RENDERERS =====
+function renderRightPanel() {
+  const body = document.getElementById('right-panel-body');
+  if (rightTab === 'events') {
+    body.innerHTML = '<div class="event-log" id="event-log"></div>';
+  } else if (rightTab === 'chat') {
+    body.innerHTML = `
+      <div class="chat-container">
+        <div class="chat-messages" id="chat-messages"></div>
+        <div class="chat-input">
+          <input type="text" id="chat-input-text" placeholder="Speak to Lilith Core..." onkeydown="if(event.key==='Enter')sendChat()">
+          <button onclick="sendChat()">SEND</button>
+        </div>
+      </div>
+    `;
+  } else if (rightTab === 'thinking') {
+    body.innerHTML = '<div id="thinking-stream"></div>';
+  } else if (rightTab === 'metrics') {
+    body.innerHTML = `
+      <div class="metric-group">
+        <div class="metric-title">// PROMETHEUS METRICS</div>
+        <div class="prometheus-text" id="prometheus-preview">Waiting for metrics...</div>
+      </div>
+      <div class="metric-group" style="margin-top:10px;">
+        <div class="metric-title">// ENDPOINTS</div>
+        <div style="font-size:8px; color:var(--text-dim); line-height:1.8;">
+          <div><span style="color:var(--cyan-blade)">GET</span> http://localhost:9090/metrics</div>
+          <div><span style="color:var(--acid-green)">GET</span> http://localhost:9090/health</div>
+          <div><span style="color:var(--magenta-venom)">WS</span> ws://localhost:8765</div>
+        </div>
+      </div>
+    `;
+  } else if (rightTab === 'search') {
+    body.innerHTML = `
+      <div class="search-input">
+        <input type="text" id="search-query" placeholder="Search knowledge... (AND/OR/NOT)" onkeydown="if(event.key==='Enter')doSearch()">
+        <button onclick="doSearch()">FIND</button>
+      </div>
+      <div id="search-results" style="margin-top:8px;"></div>
+      <div id="search-stats" style="font-size:8px; color:var(--text-dim); margin-top:8px;"></div>
+    `;
+  }
+}
+
+function doSearch() {
+  const q = document.getElementById('search-query').value;
+  if (!q) return;
+  sendCmd('search', {query: q, limit: 10});
+}
+
+function displaySearchResults(data) {
+  const container = document.getElementById('search-results');
+  if (!container) return;
+  if (!data.results || data.results.length === 0) {
+    container.innerHTML = '<div style="color:var(--text-dim); font-size:9px;">No results found.</div>';
+    return;
+  }
+  container.innerHTML = data.results.map(r => `
+    <div class="search-result">
+      <div class="search-result-title">${r.title || 'Untitled'} <span class="search-result-score">${(r.score || 0).toFixed(3)}</span></div>
+      <div class="search-result-type">${r.doc_type || 'unknown'} | ${r.timestamp || 'N/A'}</div>
+      <div class="search-result-content">${(r.content || '').substring(0, 120)}...</div>
+    </div>
+  `).join('');
+  const stats = document.getElementById('search-stats');
+  if (stats) stats.textContent = `Found ${data.count || 0} results for "${data.query || ''}"`;
+}
+
+function sendChat() {
+  const input = document.getElementById('chat-input-text');
+  const msg = input.value.trim();
+  if (!msg) return;
+  const container = document.getElementById('chat-messages');
+  if (container) {
+    container.innerHTML += `<div class="chat-message user">${msg}</div>`;
+    container.scrollTop = container.scrollHeight;
+  }
+  input.value = '';
+  sendCmd('speak', {prompt: msg});
+}
+
+// ===== EVENT LOG =====
+function addEvent(text, type='info') {
+  const log = document.getElementById('event-log');
+  if (!log) return;
+  const now = new Date();
+  const time = now.toTimeString().split(' ')[0];
+  const div = document.createElement('div');
+  div.className = `event-line type-${type}`;
+  div.innerHTML = `<span class="event-time">[${time}]</span>${text}`;
+  log.insertBefore(div, log.firstChild);
+  if (log.children.length > 50) log.removeChild(log.lastChild);
+}
+
+// ===== METRICS UPDATES =====
+function updateMetrics(metrics) {
+  if (!metrics) return;
+  document.getElementById('stat-nodes').textContent = (metrics.hypergraph_nodes || 0).toLocaleString();
+  document.getElementById('stat-edges').textContent = (metrics.hypergraph_edges || 0).toLocaleString();
+  document.getElementById('stat-agents').textContent = metrics.swarm_agents_active || 0;
+  document.getElementById('stat-proposals').textContent = metrics.pending_approvals || 0;
+  document.getElementById('stat-webhooks').textContent = (metrics.webhooks_dispatched || 0) + '/' + (metrics.webhooks_failed || 0);
+  document.getElementById('stat-alerts').textContent = metrics.alerts_sent || 0;
+
+  document.getElementById('bar-nodes').style.width = Math.min((metrics.hypergraph_nodes || 0) / 20, 100) + '%';
+  document.getElementById('bar-edges').style.width = Math.min((metrics.hypergraph_edges || 0) / 50, 100) + '%';
+  document.getElementById('bar-agents').style.width = Math.min((metrics.swarm_agents_active || 0) * 5, 100) + '%';
+  document.getElementById('bar-webhooks').style.width = Math.min((metrics.webhooks_dispatched || 0) * 10, 100) + '%';
+  document.getElementById('bar-alerts').style.width = Math.min((metrics.alerts_sent || 0) * 10, 100) + '%';
+
+  // Update Prometheus preview
+  const preview = document.getElementById('prometheus-preview');
+  if (preview && rightTab === 'metrics') {
+    preview.innerHTML = `
+<span class="metric-help"># HELP biotekengine_commands_executed_total</span>
+<span class="metric-name">biotekengine_commands_executed_total</span> <span class="metric-value">${metrics.commands_executed || 0}</span>
+<span class="metric-help"># HELP biotekengine_findings_discovered_total</span>
+<span class="metric-name">biotekengine_findings_discovered_total</span> <span class="metric-value">${metrics.findings_discovered || 0}</span>
+<span class="metric-help"># HELP biotekengine_predictions_generated_total</span>
+<span class="metric-name">biotekengine_predictions_generated_total</span> <span class="metric-value">${metrics.predictions_generated || 0}</span>
+<span class="metric-help"># HELP biotekengine_hypergraph_nodes</span>
+<span class="metric-name">biotekengine_hypergraph_nodes</span> <span class="metric-value">${metrics.hypergraph_nodes || 0}</span>
+<span class="metric-help"># HELP biotekengine_hypergraph_edges</span>
+<span class="metric-name">biotekengine_hypergraph_edges</span> <span class="metric-value">${metrics.hypergraph_edges || 0}</span>
+<span class="metric-help"># HELP biotekengine_uptime_seconds</span>
+<span class="metric-name">biotekengine_uptime_seconds</span> <span class="metric-value">${metrics.uptime_seconds || 0}</span>
+    `;
+  }
+}
+
+function updateHealth(health) {
+  if (!health || !health.organs) return;
+  let critical = 0;
+  health.organs.forEach(o => {
+    if (o.status === 'critical' || o.status === 'dead') critical++;
+  });
+  if (critical > 0) {
+    addEvent(critical + ' organ(s) in CRITICAL state', 'err');
+  }
+}
+
+function updateWebhooks(webhooks) {
+  const list = document.getElementById('webhook-list');
+  if (!list || !webhooks || webhooks.length === 0) return;
+  list.innerHTML = webhooks.map(w => `
+    <div class="integration-item">
+      <div class="integration-name">${w.name}</div>
+      <div class="integration-url">${w.url}</div>
+      <div class="integration-stats">
+        <span class="ok">OK:${w.successes || 0}</span>
+        <span class="fail">FAIL:${w.failures || 0}</span>
+        <span class="circuit">${w.circuit}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateScheduler(scheduler) {
+  const list = document.getElementById('scheduler-list');
+  if (!list || !scheduler || !scheduler.next_runs) return;
+  list.innerHTML = scheduler.next_runs.map(([name, time]) => `
+    <div class="scheduler-job">
+      <div class="scheduler-job-name">${name}</div>
+      <div class="scheduler-job-next">Next: ${new Date(time).toLocaleString()}</div>
+    </div>
+  `).join('');
+}
+
+function updateSearchStats(stats) {
+  // Could update a small indicator
+}
+
+// ===== REPORT MODAL =====
+function showReport(content) {
+  const modal = document.getElementById('report-modal');
+  const body = document.getElementById('report-content');
+  body.textContent = content;
+  modal.classList.add('active');
+}
+
+function closeReport() {
+  document.getElementById('report-modal').classList.remove('active');
+}
+
+// ===== EXPORT FUNCTIONS =====
+function exportGraph(format) {
+  sendCmd('export_' + format);
+  addEvent('Export requested: ' + format.toUpperCase(), 'info');
+}
+
+function exportSearch(format) {
+  addEvent('Export requested: ' + format.toUpperCase() + ' (use CLI)', 'info');
+}
+
+function showMetrics() {
+  sendCmd('metrics');
+  switchRightTab(document.querySelector('.panel-tab:nth-child(4)'), 'metrics');
+}
+
+// ===== 3D BLOODY CUBE ENGINE =====
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H, CX, CY;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  CX = W / 2;
+  CY = H / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function rotateX(a) { const c=Math.cos(a),s=Math.sin(a); return [1,0,0,0,0,c,-s,0,0,s,c,0,0,0,0,1]; }
+function rotateY(a) { const c=Math.cos(a),s=Math.sin(a); return [c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]; }
+function rotateZ(a) { const c=Math.cos(a),s=Math.sin(a); return [c,-s,0,0,s,c,0,0,0,0,1,0,0,0,0,1]; }
+function multiply(a,b){ const o=[]; for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[i*4+k]*b[k*4+j];o[i*4+j]=s;} return o; }
+function transform(v,m){ return [v[0]*m[0]+v[1]*m[1]+v[2]*m[2]+v[3]*m[3], v[0]*m[4]+v[1]*m[5]+v[2]*m[6]+v[3]*m[7], v[0]*m[8]+v[1]*m[9]+v[2]*m[10]+v[3]*m[11], v[0]*m[12]+v[1]*m[13]+v[2]*m[14]+v[3]*m[15]]; }
+function project(v){ const p=3.5; const s=p/(p+v[2]); return [v[0]*s*200, v[1]*s*200, v[2], s]; }
+
+const PALETTE = {
+  IDLE:      { rgb: [40, 60, 80],    glow: 'rgba(40,60,80,0.3)',   pulse: 0.2, speed: 0.015 },
+  ACTIVE:    { rgb: [0, 240, 255],   glow: 'rgba(0,240,255,0.4)',  pulse: 0.9, speed: 0.05 },
+  PROCESSING:{ rgb: [255, 0, 170],    glow: 'rgba(255,0,170,0.4)',  pulse: 1.0, speed: 0.08 },
+  ERROR:     { rgb: [255, 0, 50],     glow: 'rgba(255,0,50,0.5)',   pulse: 1.0, speed: 0.12 },
+  COMPLETE:  { rgb: [0, 255, 100],    glow: 'rgba(0,255,100,0.3)',  pulse: 0.6, speed: 0.03 },
+  WARNING:   { rgb: [255, 136, 0],    glow: 'rgba(255,136,0,0.4)',  pulse: 0.7, speed: 0.06 },
+};
+
+const GRID=5, DEPTH=10;
+const dots=[];
+for(let x=0;x<GRID;x++)for(let y=0;y<GRID;y++)for(let z=0;z<DEPTH;z++){
+  const idx=dots.length;
+  let st='IDLE';
+  const r=Math.random();
+  if(r>0.97) st='ERROR';
+  else if(r>0.92) st='WARNING';
+  else if(r>0.85) st='PROCESSING';
+  else if(r>0.70) st='COMPLETE';
+  else if(r>0.40) st='ACTIVE';
+  dots.push({
+    x:(x-GRID/2+0.5)*0.35, y:(y-GRID/2+0.5)*0.35, z:(z-DEPTH/2+0.5)*0.18,
+    state:st, phase:Math.random()*Math.PI*2, id:idx,
+    name: KNIFE_DATA[idx % KNIFE_DATA.length].name,
+    lastChange: Date.now(), connections:[]
+  });
+}
+
+for(let i=0;i<dots.length;i++)for(let j=i+1;j<dots.length;j++){
+  const dx=dots[i].x-dots[j].x, dy=dots[i].y-dots[j].y, dz=dots[i].z-dots[j].z;
+  if(Math.sqrt(dx*dx+dy*dy+dz*dz)<0.55 && Math.random()>0.6) dots[i].connections.push(j);
+}
+
+let tick=0;
+function applyLiveHolo(){
+  // Live holo state driven by WebSocket holo_update — no random simulation
+  if(tick%60===0) updateKnives();
+}
+
+function updateKnives(){
+  const active=dots.filter(d=>d.state!=='IDLE').sort((a,b)=>b.lastChange-a.lastChange).slice(0,8);
+  // Only update if blades tab is active
+}
+
+function updateMetricsFromHolo(peerCount, waveTier){
+  document.getElementById('cpu-kernel').textContent=Math.min(5+peerCount,99)+'%';
+  document.getElementById('bar-kernel').style.width=Math.min(5+peerCount,100)+'%';
+  document.getElementById('cpu-cortex').textContent=Math.min(10+waveTier*8,99)+'%';
+  document.getElementById('bar-cortex').style.width=Math.min(10+waveTier*8,100)+'%';
+}
+
+function applyHoloUpdate(data){
+  if(!data||!data.peers) return;
+  const peers=data.peers;
+  while(dots.length<peers.length){
+    const i=dots.length;
+    dots.push({x:Math.cos(i)*1.2,y:Math.sin(i)*1.2,z:Math.cos(i*0.7)*1.2,state:'IDLE',name:'PEER-'+String(i).padStart(3,'0'),lastChange:Date.now()});
+  }
+  while(dots.length>peers.length) dots.pop();
+  peers.forEach((p,i)=>{
+    if(!dots[i]) return;
+    dots[i].state=(p.state||'IDLE').toUpperCase();
+    dots[i].name=p.name||dots[i].name;
+    dots[i].task=p.task||'';
+    dots[i].stance=p.stance||'';
+  });
+  if(data.wave_tier) updateMetricsFromHolo(peers.length, data.wave_tier);
+}
+
+function showPeerTooltip(peer, x, y){
+  let el=document.getElementById('peer-tooltip');
+  if(!el){
+    el=document.createElement('div');
+    el.id='peer-tooltip';
+    el.className='knife-tooltip peer-tooltip';
+    document.body.appendChild(el);
+  }
+  el.style.display='block';
+  el.style.left=(x+12)+'px';
+  el.style.top=(y+12)+'px';
+  el.innerHTML=`<strong>${peer.name}</strong><p>${peer.task||'Awaiting assignment'}</p><div class="meta">${peer.stance||'PURPLE'} | ${peer.state}</div>`;
+}
+
+function hidePeerTooltip(){
+  const el=document.getElementById('peer-tooltip');
+  if(el) el.style.display='none';
+}
+
+function updateMetricsSim(){
+  // Deprecated — metrics come from WebSocket metrics/holo_update only
+}
+
+let time=0, autoRotY=0, camAngleX=0.15, camAngleY=0, camAngleZ=0;
+
+function draw(){
+  time++; autoRotY+=0.003; tick++; applyLiveHolo();
+  ctx.fillStyle='rgba(8,8,12,0.2)';
+  ctx.fillRect(0,0,W,H);
+
+  const cam=multiply(multiply(rotateX(camAngleX), rotateY(camAngleY+autoRotY)), rotateZ(camAngleZ));
+  const projected=dots.map(d=>{
+    const v=transform([d.x,d.y,d.z,1],cam);
+    const p=project(v);
+    return {sx:CX+p[0], sy:CY+p[1], depth:p[2], scale:p[3], dot:d};
+  });
+  projected.sort((a,b)=>b.depth-a.depth);
+
+  ctx.lineWidth=0.7;
+  for(let i=0;i<dots.length;i++){
+    const d=dots[i];
+    if(d.state==='IDLE'||d.state==='COMPLETE') continue;
+    const a=projected.find(p=>p.dot===d);
+    if(!a) continue;
+    for(const j of d.connections){
+      const d2=dots[j];
+      if(d2.state==='IDLE') continue;
+      const b=projected.find(p=>p.dot===d2);
+      if(!b) continue;
+      const avg=(a.depth+b.depth)/2;
+      const alpha=Math.max(0.02, 0.22-avg*0.035);
+      const s=PALETTE[d.state];
+      ctx.strokeStyle=`rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${alpha})`;
+      ctx.beginPath(); ctx.moveTo(a.sx,a.sy); ctx.lineTo(b.sx,b.sy); ctx.stroke();
+    }
+  }
+
+  for(const p of projected){
+    const d=p.dot, s=PALETTE[d.state];
+    const pulse=Math.sin(time*s.speed+d.phase)*0.5+0.5;
+    const breath=Math.sin(time*0.015+d.id*0.1)*0.2+0.8;
+    const size=(2.5+pulse*3.5)*p.scale*breath;
+    const intensity=s.pulse*(0.6+pulse*0.4);
+
+    if(d.state!=='IDLE'||p.depth<1.5){
+      const g=ctx.createRadialGradient(p.sx,p.sy,0,p.sx,p.sy,size*4);
+      g.addColorStop(0,`rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${intensity*0.5})`);
+      g.addColorStop(0.5,`rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${intensity*0.12})`);
+      g.addColorStop(1,`rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},0)`);
+      ctx.fillStyle=g;
+      ctx.beginPath(); ctx.arc(p.sx,p.sy,size*4,0,Math.PI*2); ctx.fill();
+    }
+
+    ctx.fillStyle=`rgba(255,255,255,${intensity})`;
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,size*0.6,0,Math.PI*2); ctx.fill();
+
+    ctx.strokeStyle=`rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},${intensity})`;
+    ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.arc(p.sx,p.sy,size,0,Math.PI*2); ctx.stroke();
+
+    if((d.state==='ERROR'||d.state==='PROCESSING'||d.state==='WARNING')&&p.depth<2.0&&size>2.5){
+      ctx.fillStyle=`rgba(${s.rgb[0]},${s.rgb[1]},${s.rgb[2]},0.7)`;
+      ctx.font='8px "Share Tech Mono"';
+      ctx.fillText(d.name, p.sx+10, p.sy-8);
+    }
+  }
+
+  const sp=Math.sin(time*0.025)*0.5+0.5;
+  const sg=ctx.createRadialGradient(CX,CY,0,CX,CY,35*sp);
+  sg.addColorStop(0,'rgba(255,0,50,0.5)');
+  sg.addColorStop(1,'rgba(255,0,50,0)');
+  ctx.fillStyle=sg;
+  ctx.beginPath(); ctx.arc(CX,CY,35*sp,0,Math.PI*2); ctx.fill();
+
+  requestAnimationFrame(draw);
+}
+
+window.addEventListener('mousemove',e=>{
+  const nx=(e.clientX/W-0.5)*0.3;
+  const ny=(e.clientY/H-0.5)*0.3;
+  camAngleY+=(nx-camAngleY)*0.05;
+  camAngleX+=(ny-camAngleX)*0.05;
+});
+
+// ===== INITIALIZATION =====
+addEvent('GenesisKernel online — self-model loaded', 'ok');
+addEvent('HypergraphCortex initialized — 1,247 nodes', 'ok');
+addEvent('SwarmForge standing by — 0 active compilers', 'info');
+addEvent('DreamingEngine loaded — adversarial sim ready', 'info');
+addEvent('MetricsExporter ready — Prometheus endpoint :9090', 'ok');
+addEvent('WebhookDispatcher ready — 0 endpoints configured', 'info');
+addEvent('AlertingSystem ready — SMTP/SMS channels standby', 'info');
+addEvent('SearchIndex loaded — inverted index active', 'ok');
+addEvent('Scheduler circadian rhythm activated — 11 jobs', 'ok');
+addEvent('BIOTEKENGINE v3.0 Nervous System online', 'ok');
+
+renderLeftPanel();
+renderRightPanel();
+connectWS();
+draw();
+</script>
+</body>
+</html>

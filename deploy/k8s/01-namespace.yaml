@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: biotekengine
+  labels:
+    app.kubernetes.io/name: biotekengine
+    app.kubernetes.io/version: "1.0.0-OMEGA"

@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: biotekengine
+  namespace: biotekengine
+  labels:
+    app: biotekengine
+spec:
+  replicas: 1  # Single sovereign instance — local-first
+  strategy:
+    type: Recreate  # Ensure only one instance accesses data
+  selector:
+    matchLabels:
+      app: biotekengine
+  template:
+    metadata:
+      labels:
+        app: biotekengine
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: biotekengine
+          image: ghcr.io/biotekengine/biotekengine:1.0.0-OMEGA
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: websocket
+              containerPort: 8765
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          env:
+            - name: BIOTEKENGINE_DATA_DIR
+              value: "/data"
+            - name: BIOTEKENGINE_CONFIG
+              value: "/etc/biotekengine/config/biotekengine.toml"
+            - name: RUST_LOG
+              value: "info"
+            - name: SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: biotekengine-secrets
+                  key: smtp-pass
+                  optional: true
+            - name: TWILIO_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: biotekengine-secrets
+                  key: twilio-token
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /etc/biotekengine/config
+              readOnly: true
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "4Gi"
+              cpu: "2000m"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: metrics
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: biotekengine-data
+        - name: config
+          configMap:
+            name: biotekengine-config

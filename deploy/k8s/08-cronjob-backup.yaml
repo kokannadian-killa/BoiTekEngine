@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: biotekengine-backup
+  namespace: biotekengine
+spec:
+  schedule: "0 2 * * *"  # Daily at 2am
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: busybox:1.36
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  echo "$(date): Starting encrypted backup..."
+                  tar -czf /backups/biotekengine-$(date +%Y%m%d-%H%M%S).tar.gz /data
+                  # Rotate: keep only last 30 backups
+                  ls -t /backups/*.tar.gz | tail -n +31 | xargs -r rm -f
+                  echo "$(date): Backup complete."
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                  readOnly: true
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: biotekengine-data
+            - name: backups
+              persistentVolumeClaim:
+                claimName: biotekengine-backups

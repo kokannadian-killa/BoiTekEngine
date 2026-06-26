@@ -1,0 +1,31 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: biotekengine-network-policy
+  namespace: biotekengine
+spec:
+  podSelector:
+    matchLabels:
+      app: biotekengine
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: biotekengine
+      ports:
+        - protocol: TCP
+          port: 8765
+        - protocol: TCP
+          port: 9090
+  egress:
+    - to: []  # Allow all egress (for webhook dispatches, AI queries)
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 11434  # Ollama

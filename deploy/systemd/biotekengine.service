@@ -1,0 +1,56 @@
+[Unit]
+Description=BIOTEKENGINE Autonomous Security Platform
+Documentation=https://github.com/biotekengine/core
+After=network-online.target ollama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=biotekengine
+Group=biotekengine
+WorkingDirectory=/var/lib/biotekengine
+
+ExecStart=/usr/local/bin/biotekengine gui
+ExecReload=/bin/kill -HUP $MAINPID
+
+Restart=on-failure
+RestartSec=5
+StartLimitInterval=60s
+StartLimitBurst=3
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/biotekengine/data /var/lib/biotekengine/logs
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+MemoryDenyWriteExecute=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+LimitNOFILE=65536
+LimitNPROC=4096
+MemoryMax=4G
+CPUQuota=200%
+
+Environment="RUST_LOG=info"
+Environment="BIOTEKENGINE_DATA_DIR=/var/lib/biotekengine/data"
+Environment="BIOTEKENGINE_CONFIG=/etc/biotekengine/biotekengine.toml"
+EnvironmentFile=-/etc/biotekengine/environment
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=biotekengine
+
+[Install]
+WantedBy=multi-user.target

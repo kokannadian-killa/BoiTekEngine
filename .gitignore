@@ -1,0 +1,74 @@
+# ==================== DEPENDENCIES & BUILDS ====================
+node_modules/
+venv/
+env/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.class
+*.o
+*.obj
+*.so
+*.dll
+*.exe
+dist/
+build/
+*.egg-info/
+*.egg/
+*.whl
+
+# ==================== SECRETS & PRIVATE DATA ====================
+.env
+.env.*
+*.key
+*.pem
+*.crt
+*.p12
+secrets.*
+credentials.*
+config.secret.*
+*.license
+private_data/
+sensitive_*/
+biotek_secrets/
+models/*.h5
+models/*.pth
+*.encrypted
+*.db
+*.sqlite3
+
+# ==================== IDE & EDITOR ====================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.sublime-*
+
+# ==================== LOGS & TEMP ====================
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
+
+# ==================== LARGE / BINARY FILES ====================
+*.bin
+*.dat
+*.raw
+*.nii
+*.dcm
+*.h5
+*.onnx
+*.pb
+
+# ==================== SAFETY ====================
+private/
+confidential/
+research_notes/

@@ -1,0 +1,35 @@
+# BIOTEKENGINE Configuration
+# Authorized Scope Only
+
+[core]
+project_name = "BIOTEKENGINE_UNIFIED"
+version = "1.0.0-OMEGA"
+log_level = "info"
+data_dir = "./data"
+
+[ai]
+ollama_url = "http://localhost:11434"
+model = "dolphin3.0-llama3.2-3b"
+system_prompt = "You are the BIOTEKENGINE cognitive core. You conduct authorized security research only. You analyze findings, predict attack paths, and recommend mitigations. You never suggest unauthorized activity. You learn from the hypergraph."
+temperature = 0.7
+context_window = 32768
+
+[quantum_ml]
+entropy_threshold = 0.15
+collapse_confidence = 0.85
+learning_rate = 0.01
+memory_decay = 0.001
+
+[swarm]
+max_concurrent_bots = 16
+scout_timeout_secs = 300
+phantom_stealth_mode = false
+scribe_immutable = true
+
+[vault]
+encryption_key_path = "./keys/vault_master.key"
+audit_retention_days = 2555
+
+[scope]
+targets = []
+explicit_authorization_token = ""

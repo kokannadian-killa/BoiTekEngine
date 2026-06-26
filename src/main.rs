@@ -1,0 +1,424 @@
+// BIOTEKENGINE PROFESSIONAL EDITION v1.0.0-OMEGA
+// Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
+// ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
+
+mod actor_model;
+mod task_executor;
+mod biomind;
+mod websocket_server;
+mod config;
+mod genesis_kernel;
+mod hypergraph_cortex;
+mod quantum_ml;
+mod local_ai;
+mod aether_core;
+mod the_healer;
+mod swarm_forge;
+mod dreaming_engine;
+mod hardware_interface;
+mod the_vault;
+mod swarm;
+mod knowledge_taxonomy;
+mod approval_gate;
+mod patch_engine;
+mod report_generator;
+mod client_prospector;
+mod dry_test;
+mod autonomous_learner;
+mod holo_image;
+mod holo_shard;
+mod swarm_scaler;
+mod swarm_gossip;
+mod vault_memory;
+mod memory_compressor;
+mod quantum_bloom;
+mod superposition_store;
+mod model_registry;
+mod interaction_router;
+mod toolset_registry;
+mod lab_forge;
+mod gui_layout_registry;
+mod gui_server;
+mod pos_audit;
+mod crypt_engine;
+mod backup_engine;
+mod time_travel;
+mod health_monitor;
+mod predictive_engine;
+mod scheduler;
+
+use actor_model::*;
+use biomind::Biomind;
+use config::Config;
+use clap::{Parser, Subcommand};
+use tokio::sync::{mpsc, broadcast, oneshot};
+use anyhow::Result;
+use log::info;
+use std::path::Path;
+
+#[derive(Parser)]
+#[command(name = "BIOTEKENGINE")]
+#[command(about = "Autonomous Adversarial Security Platform v1.0.0-OMEGA")]
+#[command(version = "1.0.0-OMEGA")]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Initialize organism with authorized scope
+    Init { scope_file: String },
+    /// Activate DreamingEngine — generate predictive attack hypotheses
+    Dream,
+    /// Deploy swarm against authorized target
+    Swarm { target: String },
+    /// Run healer — birth new holo peers (no revival)
+    Heal,
+    /// Query the local AI (Dolphin 3.0)
+    Speak { prompt: String },
+    /// Generate security assessment report
+    Report,
+    /// Generate patches for all findings
+    PatchGen,
+    /// Apply a specific patch (requires approval)
+    PatchApply { patch_id: String },
+    /// Apply all pending patches
+    PatchBatch,
+    /// Run self-diagnostic dry test
+    DrySelf,
+    /// Run dry test against dummy target
+    DryDummy { target: String },
+    /// Run ALL dry tests (autonomous learning mode)
+    DryAll,
+    /// Run autonomous learning cycle
+    Learn,
+    /// Query the knowledge taxonomy
+    Knowledge { query: String },
+    /// Find potential clients by pattern
+    Prospects,
+    /// Predict vulnerability for a technology stack
+    Predict { stack: String },
+    /// Predict anything across domains
+    PredictAnything { target: String },
+    /// POS retail audit
+    PosAudit { target: String },
+    /// Model registry commands
+    Model {
+        #[command(subcommand)]
+        action: ModelCommands,
+    },
+    /// Lab forge commands
+    Lab {
+        #[command(subcommand)]
+        action: LabCommands,
+    },
+    /// List pending approvals
+    Pending,
+    /// Approve an action
+    Approve { approval_id: String },
+    /// Deny an action
+    Deny { approval_id: String },
+    /// Start the GUI WebSocket server
+    Gui,
+    /// Health check all organs
+    Health,
+    /// Export hypergraph to GraphViz DOT
+    ExportDot { output: String },
+    /// Backup the hypergraph
+    Backup,
+    /// Execute a raw task
+    Execute { task_type: String, target: String, payload: String },
+}
+
+#[derive(Subcommand)]
+enum ModelCommands {
+    /// Register a GGUF model file
+    Add { path: String, #[arg(long)] name: Option<String> },
+    /// List registered models
+    List,
+}
+
+#[derive(Subcommand)]
+enum LabCommands {
+    /// Build a lab from template
+    Build { template_id: String, name: String },
+    /// List active labs
+    List,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    env_logger::init();
+
+    let banner = r#"
+    ╔═══════════════════════════════════════════════════════════════╗
+    ║  BIOTEKENGINE v1.0.0-OMEGA                                    ║
+    ║  Autonomous Adversarial Security Platform                     ║
+    ║  PROPRIETARY & CONFIDENTIAL — AUTHORIZED USE ONLY             ║
+    ╚═══════════════════════════════════════════════════════════════╝
+    "#;
+    println!("{}", banner);
+
+    let cli = Cli::parse();
+    let config = Config::load("config/biotekengine.toml")?;
+
+    // Create the actor channels
+    let (cmd_tx, cmd_rx) = mpsc::channel::<(BiomindCommand, oneshot::Sender<BiomindResponse>)>(1024);
+    let (event_tx, _event_rx) = broadcast::channel::<String>(1024);
+
+    let actor = BiomindActor::new(cmd_tx, event_tx.clone());
+
+    // Spawn the Biomind actor
+    let biomind = Biomind::new(config.clone()).await?;
+    let biomind_handle = tokio::spawn(async move {
+        biomind.run(cmd_rx).await;
+    });
+
+    match cli.command {
+        Commands::Init { scope_file } => {
+            let scope = tokio::fs::read_to_string(&scope_file).await?;
+            let resp = actor.send(BiomindCommand::InitializeScope { scope }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Dream => {
+            println!("Activating DreamingEngine...");
+            let resp = actor.send(BiomindCommand::Dream).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Swarm { target } => {
+            println!("Deploying swarm against: {}", target);
+            let resp = actor.send(BiomindCommand::SwarmAttack { target }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Heal => {
+            let resp = actor.send(BiomindCommand::Heal).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Speak { prompt } => {
+            println!("Querying Lilith Core (Dolphin 3.0)...");
+            let resp = actor.send(BiomindCommand::Speak { prompt }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Report => {
+            println!("Generating security assessment report...");
+            let resp = actor.send(BiomindCommand::GenerateReport).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::PatchGen => {
+            println!("Generating patches...");
+            let resp = actor.send(BiomindCommand::GeneratePatches).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::PatchApply { patch_id } => {
+            println!("Applying patch {}...", patch_id);
+            let resp = actor.send(BiomindCommand::ApplyPatch { patch_id }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::PatchBatch => {
+            println!("Applying all pending patches...");
+            let resp = actor.send(BiomindCommand::ApplyBatchPatches).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::DrySelf => {
+            println!("Running self-diagnostic...");
+            let resp = actor.send(BiomindCommand::DrySelfTest).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::DryDummy { target } => {
+            println!("Running dry test against: {}", target);
+            let resp = actor.send(BiomindCommand::DryDummyTest { target }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::DryAll => {
+            println!("Running ALL dry tests (autonomous learning mode)...");
+            let resp = actor.send(BiomindCommand::DryAllTests).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Learn => {
+            println!("Running autonomous learning cycle...");
+            let resp = actor.send(BiomindCommand::RunAutonomousLearning).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Knowledge { query } => {
+            let resp = actor.send(BiomindCommand::QueryKnowledge { query }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Prospects => {
+            println!("Finding potential clients...");
+            let resp = actor.send(BiomindCommand::FindProspects).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Predict { stack } => {
+            println!("Predicting vulnerability for: {}", stack);
+            let resp = actor.send(BiomindCommand::PredictVulnerability { stack }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::PredictAnything { target } => {
+            println!("Predicting across domains for: {}", target);
+            let resp = actor.send(BiomindCommand::PredictAnything { target }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::PosAudit { target } => {
+            println!("Running POS audit on: {}", target);
+            let resp = actor.send(BiomindCommand::PosAudit { target }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Model { action } => match action {
+            ModelCommands::Add { path, name } => {
+                let resp = actor.send(BiomindCommand::RegisterModel { path, name }).await?;
+                println!("{}", format_response(resp));
+            }
+            ModelCommands::List => {
+                let resp = actor.send(BiomindCommand::ListModels).await?;
+                println!("{}", format_response(resp));
+            }
+        }
+
+        Commands::Lab { action } => match action {
+            LabCommands::Build { template_id, name } => {
+                let resp = actor.send(BiomindCommand::LabBuild { template_id, name }).await?;
+                println!("{}", format_response(resp));
+            }
+            LabCommands::List => {
+                let resp = actor.send(BiomindCommand::LabList).await?;
+                println!("{}", format_response(resp));
+            }
+        }
+
+        Commands::Pending => {
+            let resp = actor.send(BiomindCommand::RequestMetrics).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Approve { approval_id } => {
+            let resp = actor.send(BiomindCommand::ApproveAction { approval_id }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Deny { approval_id } => {
+            let resp = actor.send(BiomindCommand::DenyAction { approval_id }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Gui => {
+            println!("Starting BIOTEKENGINE GUI — static http://0.0.0.0:8080 + ws://0.0.0.0:8765");
+            let event_rx = event_tx.subscribe();
+            let ws_server = websocket_server::WebSocketServer::new(actor.clone(), event_rx, 8765);
+            let gui_static = gui_server::GuiServer::new("gui").with_port(8080);
+            tokio::select! {
+                r = ws_server.run() => r?,
+                r = gui_static.run() => r?,
+            }
+        }
+
+        Commands::Health => {
+            let resp = actor.send(BiomindCommand::RequestMetrics).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::ExportDot { output } => {
+            println!("Exporting hypergraph to GraphViz DOT...");
+            let resp = actor.send(BiomindCommand::RequestState).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Backup => {
+            println!("Backing up hypergraph...");
+            let resp = actor.send(BiomindCommand::RequestState).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::Execute { task_type, target, payload } => {
+            use actor_model::{SwarmTask, TaskType};
+            use serde_json::json;
+            use uuid::Uuid;
+
+            let tt = match task_type.as_str() {
+                "http" => TaskType::HttpProbe,
+                "portscan" => TaskType::PortScan,
+                "fingerprint" => TaskType::ServiceFingerprint,
+                "ssh" => TaskType::SshCommand,
+                "adb" => TaskType::AdbShell,
+                "zebra" => TaskType::ZebraProbe,
+                "ios" => TaskType::IosTest,
+                "subprocess" => TaskType::Subprocess,
+                "custom" => TaskType::CustomScript,
+                "selftest" => TaskType::SelfTest,
+                "dry" => TaskType::DryTest,
+                _ => TaskType::HttpProbe,
+            };
+
+            let task = SwarmTask {
+                id: format!("manual-{}", Uuid::new_v4()),
+                task_type: tt,
+                target,
+                payload,
+                metadata: json!({}),
+                dry_run: false,
+                requires_approval: true,
+                created_at: chrono::Utc::now().to_rfc3339(),
+            };
+
+            let resp = actor.send(BiomindCommand::ExecuteTask { task }).await?;
+            println!("{}", format_response(resp));
+        }
+    }
+
+    // Graceful shutdown
+    let _ = actor.send(BiomindCommand::Shutdown).await;
+    biomind_handle.abort();
+
+    Ok(())
+}
+
+fn format_response(resp: BiomindResponse) -> String {
+    match resp {
+        BiomindResponse::Success(msg) => format!("[OK] {}", msg),
+        BiomindResponse::Error(msg) => format!("[ERROR] {}", msg),
+        BiomindResponse::StateSnapshot(state) => format!("[STATE] {:?}", state),
+        BiomindResponse::MetricsSnapshot(m) => format!(
+            "[METRICS] CPU: {:.1}% | Mem: {:.0}MB | Agents: {} | Findings: {} (C:{} H:{} M:{} L:{} I:{}) | Ollama: {} | Uptime: {}s",
+            m.cpu_kernel_percent + m.cpu_cortex_percent,
+            m.memory_graph_mb + m.memory_sandbox_mb,
+            m.active_agents,
+            m.total_findings,
+            m.critical_count, m.high_count, m.medium_count, m.low_count, m.info_count,
+            if m.ollama_connected { "ONLINE" } else { "OFFLINE" },
+            m.uptime_seconds
+        ),
+        BiomindResponse::ReportGenerated(report) => format!("[REPORT] {} chars generated", report.len()),
+        BiomindResponse::PatchesGenerated(patches) => format!("[PATCHES] {} patches generated: {:?}", patches.len(), patches),
+        BiomindResponse::PatchApplied(msg) => format!("[PATCH] {}", msg),
+        BiomindResponse::Findings(f) => format!("[FINDINGS] {} findings discovered", f.len()),
+        BiomindResponse::Predictions(p) => format!("[PREDICTIONS] {} hypotheses generated", p.len()),
+        BiomindResponse::KnowledgeResults(k) => format!("[KNOWLEDGE] {} entries found", k.len()),
+        BiomindResponse::Prospects(p) => format!("[PROSPECTS] {} potential clients identified", p.len()),
+        BiomindResponse::PendingApprovals(a) => format!("[APPROVALS] {} pending", a.len()),
+        BiomindResponse::ToolGenerated(code) => format!("[TOOL] {} chars generated", code.len()),
+        BiomindResponse::TaskCompleted(result) => format!(
+            "[TASK] {} | Success: {} | Exit: {} | Findings: {} | Time: {}ms",
+            result.task_id, result.success, result.exit_code, result.findings.len(), result.execution_time_ms
+        ),
+        BiomindResponse::HoloSnapshot(s) => format!("[HOLO] {} peers wave {}", s.get("peer_count").and_then(|v| v.as_u64()).unwrap_or(0), s.get("wave_tier").and_then(|v| v.as_u64()).unwrap_or(0)),
+        BiomindResponse::Pong => "[PONG]".to_string(),
+    }
+}

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: biotekengine-config
+  namespace: biotekengine
+data:
+  biotekengine.toml: |
+    [genesis]
+    introspection_interval = 60
+
+    [cortex]
+    data_dir = "/data"
+
+    [ai]
+    ollama_url = "http://ollama.biotekengine.svc.cluster.local:11434"
+    model_name = "dolphin3.0-llama3.2-3b"
+    system_prompt = "You are BIOTEKENGINE's Lilith Core..."
+    timeout_secs = 120
+
+    [swarm]
+    max_agents = 16
+    default_timeout = 30
+
+    [vault]
+    key_path = "/data/vault.key"
+    data_dir = "/data"

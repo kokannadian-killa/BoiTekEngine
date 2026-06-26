@@ -1,0 +1,53 @@
+# Dependencies & Build artifacts
+node_modules/
+venv/
+env/
+*.pyc
+__pycache__/
+*.class
+*.o
+*.exe
+*.dll
+*.so
+dist/
+build/
+*.egg-info/
+
+# Environment & Secrets (CRITICAL for proprietary)
+.env
+.env.local
+*.key
+*.pem
+secrets.*
+credentials.*
+config.secret.*
+
+# IDE & Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs & Temp
+*.log
+logs/
+tmp/
+temp/
+
+# OS & Versioning junk
+*.orig
+*.bak
+*.tmp
+
+# Proprietary-specific (add your custom patterns here)
+*.license
+private_data/
+sensitive_models/
+biotek_secrets/
+*.encrypted
+
+# Never commit these for privacy
+.gitignore~ 
+README_draft.md

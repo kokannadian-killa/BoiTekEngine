@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AETHERMIND // BLOODY KNIVES EDITION v2.0</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --blood-deep: #0d0204; --blood-wet: #1a0508; --blood-fresh: #ff0033; --blood-drip: #aa0018;
+  --cyan-blade: #00f0ff; --magenta-venom: #ff00aa; --acid-green: #00ff66; --toxic-orange: #ff8800;
+  --violet-void: #8800ff; --steel-dark: #08080c; --steel-mid: #12121a; --steel-light: #1e1e2d;
+  --text-dim: #445566; --text-mid: #88aabb;
+}
+body { background: var(--blood-deep); overflow: hidden; font-family: 'Share Tech Mono', monospace; color: var(--cyan-blade); }
+#canvas { display: block; width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; }
+.blood-splatter { position: fixed; pointer-events: none; z-index: 5; opacity: 0.08; mix-blend-mode: screen; }
+.blood-1 { top: -50px; right: -30px; width: 300px; height: 300px; background: radial-gradient(circle at 60% 40%, var(--blood-fresh) 0%, transparent 70%); filter: blur(40px); }
+.blood-2 { bottom: -80px; left: -50px; width: 400px; height: 400px; background: radial-gradient(circle at 40% 60%, var(--blood-drip) 0%, transparent 60%); filter: blur(60px); }
+.scanlines { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 240, 255, 0.008) 2px, rgba(0, 240, 255, 0.008) 4px); pointer-events: none; z-index: 25; }
+.vignette { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(ellipse at center, transparent 50%, rgba(5,0,2,0.6) 100%); pointer-events: none; z-index: 24; }
+.corner { position: fixed; width: 40px; height: 40px; pointer-events: none; z-index: 20; }
+.corner-tl { top: 50px; left: 300px; border-top: 2px solid var(--cyan-blade); border-left: 2px solid var(--cyan-blade); opacity: 0.3; }
+.corner-tr { top: 50px; right: 300px; border-top: 2px solid var(--cyan-blade); border-right: 2px solid var(--cyan-blade); opacity: 0.3; }
+.corner-bl { bottom: 110px; left: 300px; border-bottom: 2px solid var(--cyan-blade); border-left: 2px solid var(--cyan-blade); opacity: 0.3; }
+.corner-br { bottom: 110px; right: 300px; border-bottom: 2px solid var(--cyan-blade); border-right: 2px solid var(--cyan-blade); opacity: 0.3; }
+.conn-status { position: fixed; top: 52px; right: 300px; z-index: 20; font-size: 9px; letter-spacing: 2px; padding: 4px 10px; border: 1px solid; transition: all 0.3s; }
+.conn-status.connected { color: var(--acid-green); border-color: rgba(0, 255, 100, 0.3); background: rgba(0, 255, 100, 0.05); text-shadow: 0 0 6px rgba(0, 255, 100, 0.3); }
+.conn-status.disconnected { color: var(--blood-fresh); border-color: rgba(255, 0, 50, 0.3); background: rgba(255, 0, 50, 0.05); text-shadow: 0 0 6px rgba(255, 0, 50, 0.3); animation: blink 1s infinite; }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+/* ===== NAVIGATION ===== */
+.nav-bar { position: fixed; top: 0; left: 0; right: 0; height: 42px; background: linear-gradient(180deg, var(--steel-mid) 0%, var(--blood-deep) 100%); border-bottom: 1px solid var(--blood-drip); display: flex; align-items: center; padding: 0 20px; z-index: 20; box-shadow: 0 4px 20px rgba(255, 0, 50, 0.1); }
+.nav-title { font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 14px; color: var(--blood-fresh); text-shadow: 0 0 10px var(--blood-fresh), 0 0 20px rgba(255,0,50,0.3); letter-spacing: 3px; margin-right: 30px; }
+.nav-tabs { display: flex; gap: 4px; flex: 1; }
+.nav-tab { padding: 8px 18px; font-size: 10px; letter-spacing: 2px; color: var(--text-dim); background: transparent; border: 1px solid transparent; border-bottom: none; cursor: pointer; transition: all 0.3s; text-transform: uppercase; position: relative; }
+.nav-tab:hover { color: var(--cyan-blade); text-shadow: 0 0 8px var(--cyan-blade); }
+.nav-tab.active { color: var(--cyan-blade); background: rgba(0, 240, 255, 0.05); border-color: var(--cyan-blade); border-bottom: 1px solid var(--blood-deep); box-shadow: 0 0 15px rgba(0, 240, 255, 0.1), inset 0 0 10px rgba(0, 240, 255, 0.05); }
+.nav-tab.active::after { content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px; background: var(--cyan-blade); box-shadow: 0 0 8px var(--cyan-blade); }
+
+/* ===== SIDE PANELS ===== */
+.side-panel { position: fixed; top: 52px; width: 300px; background: rgba(13, 5, 8, 0.95); border: 1px solid rgba(255, 0, 50, 0.15); backdrop-filter: blur(8px); z-index: 15; pointer-events: auto; max-height: calc(100vh - 160px); overflow-y: auto; }
+.side-panel-left { left: 10px; } .side-panel-right { right: 10px; }
+.panel-header { padding: 10px 14px; font-family: 'Orbitron', sans-serif; font-size: 9px; letter-spacing: 3px; color: var(--blood-fresh); border-bottom: 1px solid rgba(255, 0, 50, 0.2); text-shadow: 0 0 6px rgba(255, 0, 50, 0.4); position: sticky; top: 0; background: rgba(13, 5, 8, 0.98); z-index: 10; }
+.panel-body { padding: 10px 14px; }
+
+/* Panel tabs for left side */
+.panel-tabs { display: flex; border-bottom: 1px solid rgba(0, 240, 255, 0.1); margin-bottom: 8px; }
+.panel-tab { padding: 6px 10px; font-size: 8px; letter-spacing: 1px; color: var(--text-dim); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.panel-tab:hover { color: var(--cyan-blade); }
+.panel-tab.active { color: var(--cyan-blade); border-bottom-color: var(--cyan-blade); }
+.panel-content { display: none; }
+.panel-content.active { display: block; }
+
+/* ===== KNIFE ITEMS ===== */
+.knife-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.03); font-size: 9px; cursor: pointer; position: relative; transition: all 0.2s; }
+.knife-item:hover { background: rgba(0, 240, 255, 0.03); }
+.knife-item:hover .knife-tooltip { opacity: 1; visibility: visible; transform: translateX(0); }
+.knife-icon { width: 24px; height: 24px; position: relative; flex-shrink: 0; }
+.knife-blade { position: absolute; top: 2px; left: 6px; width: 8px; height: 16px; background: linear-gradient(180deg, var(--cyan-blade) 0%, transparent 100%); clip-path: polygon(50% 0%, 100% 100%, 0% 100%); box-shadow: 0 0 8px currentColor; }
+.knife-handle { position: absolute; bottom: 0; left: 5px; width: 10px; height: 8px; background: var(--steel-light); border-radius: 1px; }
+.knife-drip { position: absolute; top: 18px; left: 9px; width: 2px; height: 6px; background: var(--blood-fresh); border-radius: 0 0 2px 2px; opacity: 0.7; animation: drip 2s infinite; }
+@keyframes drip { 0%, 80% { height: 0; opacity: 0.7; } 90% { height: 6px; opacity: 0.7; } 100% { height: 8px; opacity: 0; } }
+.knife-name { color: var(--text-mid); flex: 1; }
+.knife-status { font-size: 8px; padding: 2px 6px; border-radius: 2px; letter-spacing: 1px; }
+.status-ACTIVE { color: var(--cyan-blade); background: rgba(0, 240, 255, 0.08); border: 1px solid rgba(0, 240, 255, 0.2); box-shadow: 0 0 6px rgba(0, 240, 255, 0.1); }
+.status-PROC { color: var(--magenta-venom); background: rgba(255, 0, 170, 0.08); border: 1px solid rgba(255, 0, 170, 0.2); animation: pulse-magenta 1.5s infinite; }
+@keyframes pulse-magenta { 0%, 100% { box-shadow: 0 0 4px rgba(255,0,170,0.1); } 50% { box-shadow: 0 0 12px rgba(255,0,170,0.3); } }
+.status-ERROR { color: var(--blood-fresh); background: rgba(255, 0, 50, 0.08); border: 1px solid rgba(255, 0, 50, 0.3); box-shadow: 0 0 8px rgba(255, 0, 50, 0.2); }
+.status-DONE { color: var(--acid-green); background: rgba(0, 255, 100, 0.08); border: 1px solid rgba(0, 255, 100, 0.2); }
+.status-WARN { color: var(--toxic-orange); background: rgba(255, 136, 0, 0.08); border: 1px solid rgba(255, 136, 0, 0.2); }
+.status-IDLE { color: var(--text-dim); background: transparent; border: 1px solid rgba(68, 85, 102, 0.2); }
+
+/* ===== TOOLTIP ===== */
+.knife-tooltip { position: absolute; left: 100%; top: 50%; transform: translateY(-50%) translateX(-10px); width: 240px; padding: 10px 12px; background: rgba(8, 8, 12, 0.98); border: 1px solid var(--cyan-blade); border-left: 3px solid var(--blood-fresh); box-shadow: 0 0 20px rgba(0, 240, 255, 0.15), 0 0 40px rgba(255, 0, 50, 0.05); z-index: 100; opacity: 0; visibility: hidden; transition: all 0.25s ease; pointer-events: none; margin-left: 10px; }
+.knife-tooltip::before { content: ''; position: absolute; left: -8px; top: 50%; transform: translateY(-50%); border: 6px solid transparent; border-right-color: var(--cyan-blade); }
+.tooltip-title { font-family: 'Orbitron', sans-serif; font-size: 10px; color: var(--blood-fresh); letter-spacing: 2px; margin-bottom: 6px; text-shadow: 0 0 6px rgba(255, 0, 50, 0.4); }
+.tooltip-desc { font-size: 9px; color: var(--text-mid); line-height: 1.5; margin-bottom: 8px; }
+.tooltip-meta { font-size: 8px; color: var(--text-dim); border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 6px; }
+.tooltip-meta span { color: var(--cyan-blade); }
+
+/* ===== AI CHAT INTERFACE ===== */
+.ai-chat-container { display: flex; flex-direction: column; height: calc(100vh - 220px); }
+.ai-thinking { flex: 1; overflow-y: auto; padding: 8px; border: 1px solid rgba(0, 240, 255, 0.1); background: rgba(0, 0, 0, 0.3); margin-bottom: 8px; font-size: 9px; line-height: 1.5; }
+.ai-thought { margin-bottom: 6px; padding: 4px 8px; border-left: 2px solid var(--cyan-blade); color: var(--text-mid); opacity: 0; animation: fadeIn 0.3s forwards; }
+.ai-thought.system { border-left-color: var(--acid-green); color: var(--acid-green); }
+.ai-thought.action { border-left-color: var(--magenta-venom); color: var(--magenta-venom); }
+.ai-thought.warning { border-left-color: var(--toxic-orange); color: var(--toxic-orange); }
+.ai-thought.error { border-left-color: var(--blood-fresh); color: var(--blood-fresh); }
+.ai-thought-time { color: var(--text-dim); font-size: 8px; margin-right: 6px; }
+.ai-input-row { display: flex; gap: 6px; }
+.ai-input { flex: 1; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(0, 240, 255, 0.2); color: var(--cyan-blade); padding: 6px 10px; font-family: 'Share Tech Mono', monospace; font-size: 9px; outline: none; }
+.ai-input:focus { border-color: var(--cyan-blade); box-shadow: 0 0 8px rgba(0, 240, 255, 0.1); }
+.ai-send { padding: 6px 12px; background: rgba(0, 240, 255, 0.1); border: 1px solid var(--cyan-blade); color: var(--cyan-blade); font-family: 'Orbitron', sans-serif; font-size: 8px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; }
+.ai-send:hover { background: rgba(0, 240, 255, 0.2); box-shadow: 0 0 10px rgba(0, 240, 255, 0.2); }
+
+/* ===== APPROVAL PANEL ===== */
+.approval-item { padding: 8px; margin-bottom: 6px; border: 1px solid rgba(255, 0, 50, 0.2); background: rgba(255, 0, 50, 0.05); font-size: 9px; }
+.approval-item.risk-low { border-color: rgba(0, 255, 100, 0.2); background: rgba(0, 255, 100, 0.03); }
+.approval-item.risk-medium { border-color: rgba(255, 136, 0, 0.2); background: rgba(255, 136, 0, 0.03); }
+.approval-item.risk-high { border-color: rgba(255, 0, 50, 0.2); background: rgba(255, 0, 50, 0.05); }
+.approval-id { color: var(--cyan-blade); font-size: 8px; letter-spacing: 1px; margin-bottom: 4px; }
+.approval-desc { color: var(--text-mid); margin-bottom: 4px; }
+.approval-target { color: var(--text-dim); font-size: 8px; margin-bottom: 6px; }
+.approval-btns { display: flex; gap: 6px; }
+.approval-btn { padding: 4px 10px; font-size: 8px; letter-spacing: 1px; cursor: pointer; border: 1px solid; transition: all 0.2s; font-family: 'Orbitron', sans-serif; }
+.approve-btn { color: var(--acid-green); border-color: rgba(0, 255, 100, 0.3); background: rgba(0, 255, 100, 0.05); }
+.approve-btn:hover { background: rgba(0, 255, 100, 0.15); box-shadow: 0 0 8px rgba(0, 255, 100, 0.2); }
+.deny-btn { color: var(--blood-fresh); border-color: rgba(255, 0, 50, 0.3); background: rgba(255, 0, 50, 0.05); }
+.deny-btn:hover { background: rgba(255, 0, 50, 0.15); box-shadow: 0 0 8px rgba(255, 0, 50, 0.2); }
+.dry-btn { color: var(--cyan-blade); border-color: rgba(0, 240, 255, 0.3); background: rgba(0, 240, 255, 0.05); }
+.dry-btn:hover { background: rgba(0, 240, 255, 0.15); box-shadow: 0 0 8px rgba(0, 240, 255, 0.2); }
+
+/* ===== DRY TEST PANEL ===== */
+.dry-target { padding: 8px; margin-bottom: 4px; border: 1px solid rgba(0, 240, 255, 0.1); cursor: pointer; transition: all 0.2s; font-size: 9px; display: flex; justify-content: space-between; align-items: center; }
+.dry-target:hover { background: rgba(0, 240, 255, 0.05); border-color: var(--cyan-blade); }
+.dry-target-name { color: var(--text-mid); }
+.dry-target-type { font-size: 8px; color: var(--text-dim); padding: 2px 6px; border: 1px solid rgba(68, 85, 102, 0.2); }
+.dry-all-btn { width: 100%; padding: 10px; margin-top: 10px; background: rgba(0, 240, 255, 0.05); border: 1px solid var(--cyan-blade); color: var(--cyan-blade); font-family: 'Orbitron', sans-serif; font-size: 9px; letter-spacing: 2px; cursor: pointer; transition: all 0.3s; }
+.dry-all-btn:hover { background: rgba(0, 240, 255, 0.1); box-shadow: 0 0 15px rgba(0, 240, 255, 0.15); }
+
+/* ===== KNOWLEDGE QUERY ===== */
+.knowledge-input { width: 100%; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(0, 240, 255, 0.2); color: var(--cyan-blade); padding: 6px 10px; font-family: 'Share Tech Mono', monospace; font-size: 9px; outline: none; margin-bottom: 8px; }
+.knowledge-input:focus { border-color: var(--cyan-blade); }
+.knowledge-btn { width: 100%; padding: 6px; background: rgba(0, 240, 255, 0.05); border: 1px solid rgba(0, 240, 255, 0.2); color: var(--cyan-blade); font-family: 'Orbitron', sans-serif; font-size: 8px; letter-spacing: 1px; cursor: pointer; margin-bottom: 8px; }
+.knowledge-btn:hover { background: rgba(0, 240, 255, 0.1); }
+.knowledge-result { padding: 6px; margin-bottom: 4px; border-left: 2px solid var(--cyan-blade); font-size: 9px; color: var(--text-mid); background: rgba(0, 0, 0, 0.2); }
+.knowledge-result .k-pattern { color: var(--cyan-blade); }
+.knowledge-result .k-meta { color: var(--text-dim); font-size: 8px; margin-top: 2px; }
+
+/* ===== PROSPECT PANEL ===== */
+.prospect-item { padding: 8px; margin-bottom: 6px; border: 1px solid rgba(0, 255, 100, 0.1); background: rgba(0, 255, 100, 0.02); font-size: 9px; }
+.prospect-pattern { color: var(--acid-green); margin-bottom: 4px; }
+.prospect-industry { color: var(--text-dim); font-size: 8px; margin-bottom: 4px; }
+.prospect-approach { color: var(--text-mid); margin-bottom: 4px; }
+.prospect-ethical { color: var(--toxic-orange); font-size: 8px; border-top: 1px solid rgba(255, 255, 255, 0.05); padding-top: 4px; }
+
+/* ===== EVENT LOG ===== */
+.event-log { font-size: 9px; line-height: 1.6; max-height: calc(100vh - 220px); overflow-y: auto; }
+.event-line { margin-bottom: 3px; opacity: 0; animation: fadeIn 0.4s forwards; padding-left: 8px; border-left: 2px solid transparent; word-break: break-all; }
+.event-line.type-info { border-left-color: var(--cyan-blade); color: var(--text-mid); }
+.event-line.type-ok { border-left-color: var(--acid-green); color: var(--acid-green); }
+.event-line.type-warn { border-left-color: var(--toxic-orange); color: var(--toxic-orange); }
+.event-line.type-err { border-left-color: var(--blood-fresh); color: var(--blood-fresh); text-shadow: 0 0 4px rgba(255,0,50,0.3); }
+.event-time { color: var(--text-dim); margin-right: 6px; }
+@keyframes fadeIn { to { opacity: 1; } }
+
+/* ===== METRICS BAR ===== */
+.metrics-bar { position: fixed; bottom: 0; left: 0; right: 0; height: 100px; background: linear-gradient(0deg, rgba(13,5,8,0.98) 0%, rgba(13,5,8,0.7) 60%, transparent 100%); border-top: 1px solid rgba(255, 0, 50, 0.15); display: flex; padding: 10px 20px; gap: 16px; z-index: 15; pointer-events: auto; }
+.metric-group { flex: 1; padding: 0 10px; border-left: 1px solid rgba(0, 240, 255, 0.1); min-width: 0; }
+.metric-title { font-family: 'Orbitron', sans-serif; font-size: 8px; letter-spacing: 3px; color: var(--cyan-blade); margin-bottom: 8px; opacity: 0.7; }
+.metric-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 9px; }
+.metric-label { color: var(--text-dim); } .metric-value { color: var(--text-mid); font-weight: bold; }
+.metric-track { height: 4px; background: rgba(0, 40, 60, 0.4); border: 1px solid rgba(0, 240, 255, 0.08); position: relative; border-radius: 1px; overflow: hidden; }
+.metric-fill { height: 100%; transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); position: relative; }
+.metric-fill::after { content: ''; position: absolute; right: 0; top: -2px; width: 4px; height: 8px; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.gauge-container { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.gauge-svg { width: 50px; height: 28px; flex-shrink: 0; }
+.gauge-bg { fill: none; stroke: rgba(0, 40, 60, 0.4); stroke-width: 6; stroke-linecap: round; }
+.gauge-fill { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+.gauge-text { font-family: 'Orbitron', sans-serif; font-size: 10px; fill: var(--text-mid); text-anchor: middle; }
+
+/* ===== TASK PANEL ===== */
+.task-panel { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); width: 400px; background: rgba(13, 5, 8, 0.95); border: 1px solid rgba(0, 240, 255, 0.2); border-top: 2px solid var(--cyan-blade); z-index: 18; padding: 12px 16px; display: none; }
+.task-panel.active { display: block; }
+.task-header { font-family: 'Orbitron', sans-serif; font-size: 10px; letter-spacing: 2px; color: var(--cyan-blade); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+.task-close { cursor: pointer; color: var(--blood-fresh); font-size: 14px; }
+.task-progress-bar { height: 6px; background: rgba(0, 40, 60, 0.4); border: 1px solid rgba(0, 240, 255, 0.1); border-radius: 3px; overflow: hidden; margin-bottom: 8px; }
+.task-progress-fill { height: 100%; background: linear-gradient(90deg, var(--cyan-blade), var(--acid-green)); transition: width 0.5s ease; position: relative; }
+.task-progress-fill::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 20px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3)); animation: shimmer 1.5s infinite; }
+@keyframes shimmer { 0% { transform: translateX(-20px); } 100% { transform: translateX(20px); } }
+.task-info { display: flex; justify-content: space-between; font-size: 9px; color: var(--text-dim); }
+.task-info span { color: var(--text-mid); }
+
+/* ===== COMMAND BAR ===== */
+.cmd-bar { position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 16; flex-wrap: wrap; justify-content: center; }
+.cmd-btn { padding: 8px 16px; font-family: 'Orbitron', sans-serif; font-size: 8px; letter-spacing: 2px; text-transform: uppercase; background: rgba(13, 5, 8, 0.9); border: 1px solid rgba(0, 240, 255, 0.2); color: var(--cyan-blade); cursor: pointer; transition: all 0.3s; position: relative; overflow: hidden; }
+.cmd-btn:hover { background: rgba(0, 240, 255, 0.08); border-color: var(--cyan-blade); box-shadow: 0 0 15px rgba(0, 240, 255, 0.2); }
+.cmd-btn::before { content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.1), transparent); transition: left 0.5s; }
+.cmd-btn:hover::before { left: 100%; }
+.cmd-btn.danger { border-color: rgba(255, 0, 50, 0.3); color: var(--blood-fresh); }
+.cmd-btn.danger:hover { background: rgba(255, 0, 50, 0.08); border-color: var(--blood-fresh); box-shadow: 0 0 15px rgba(255, 0, 50, 0.2); }
+.cmd-btn.gold { border-color: rgba(255, 136, 0, 0.3); color: var(--toxic-orange); }
+.cmd-btn.gold:hover { background: rgba(255, 136, 0, 0.08); border-color: var(--toxic-orange); box-shadow: 0 0 15px rgba(255, 136, 0, 0.2); }
+
+/* ===== RETICLE ===== */
+.reticle { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 240px; height: 240px; pointer-events: none; z-index: 8; }
+.reticle-ring { position: absolute; border: 1px solid rgba(0, 240, 255, 0.06); border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.reticle-ring-1 { width: 100%; height: 100%; } .reticle-ring-2 { width: 70%; height: 70%; border-color: rgba(255, 0, 50, 0.04); } .reticle-ring-3 { width: 40%; height: 40%; border-color: rgba(0, 255, 100, 0.05); }
+.reticle-core { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 4px; height: 4px; background: var(--blood-fresh); border-radius: 50%; box-shadow: 0 0 15px var(--blood-fresh), 0 0 30px rgba(255,0,50,0.3); animation: core-pulse 2s ease-in-out infinite; }
+@keyframes core-pulse { 0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 50% { transform: translate(-50%, -50%) scale(1.5); opacity: 0.6; } }
+
+/* ===== REPORT MODAL ===== */
+.report-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(8, 8, 12, 0.95); z-index: 200; display: none; padding: 40px; overflow: auto; }
+.report-modal.active { display: block; }
+.report-content { max-width: 900px; margin: 0 auto; background: rgba(13, 5, 8, 0.98); border: 1px solid var(--cyan-blade); padding: 30px; font-family: 'Share Tech Mono', monospace; font-size: 11px; line-height: 1.6; color: var(--text-mid); white-space: pre-wrap; box-shadow: 0 0 40px rgba(0, 240, 255, 0.1); }
+.report-close { position: fixed; top: 20px; right: 20px; font-size: 20px; color: var(--blood-fresh); cursor: pointer; z-index: 201; font-family: 'Orbitron', sans-serif; }
+
+/* ===== DYNAMIC TOOL GENERATOR PANEL ===== */
+.tool-gen-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 500px; background: rgba(13, 5, 8, 0.98); border: 1px solid var(--cyan-blade); z-index: 50; padding: 20px; display: none; box-shadow: 0 0 40px rgba(0, 240, 255, 0.1); }
+.tool-gen-panel.active { display: block; }
+.tool-gen-header { font-family: 'Orbitron', sans-serif; font-size: 12px; color: var(--cyan-blade); letter-spacing: 2px; margin-bottom: 15px; border-bottom: 1px solid rgba(0, 240, 255, 0.2); padding-bottom: 10px; display: flex; justify-content: space-between; }
+.tool-gen-close { color: var(--blood-fresh); cursor: pointer; font-size: 16px; }
+.tool-gen-input { width: 100%; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(0, 240, 255, 0.2); color: var(--cyan-blade); padding: 8px 10px; font-family: 'Share Tech Mono', monospace; font-size: 9px; margin-bottom: 10px; outline: none; }
+.tool-gen-input:focus { border-color: var(--cyan-blade); }
+.tool-gen-label { font-size: 8px; color: var(--text-dim); letter-spacing: 2px; margin-bottom: 4px; display: block; }
+.tool-gen-btn { width: 100%; padding: 10px; background: rgba(0, 240, 255, 0.05); border: 1px solid var(--cyan-blade); color: var(--cyan-blade); font-family: 'Orbitron', sans-serif; font-size: 9px; letter-spacing: 2px; cursor: pointer; margin-top: 10px; }
+.tool-gen-btn:hover { background: rgba(0, 240, 255, 0.1); box-shadow: 0 0 15px rgba(0, 240, 255, 0.15); }
+.tool-gen-output { margin-top: 15px; padding: 10px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(0, 240, 255, 0.1); font-size: 9px; color: var(--text-mid); min-height: 60px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="blood-splatter blood-1"></div><div class="blood-splatter blood-2"></div>
+<div class="scanlines"></div><div class="vignette"></div>
+<div class="corner corner-tl"></div><div class="corner corner-tr"></div><div class="corner corner-bl"></div><div class="corner corner-br"></div>
+<div class="conn-status disconnected" id="conn-status">OFFLINE</div>
+
+<div class="nav-bar">
+  <div class="nav-title">AETHERMIND</div>
+  <div class="nav-tabs">
+    <div class="nav-tab active" data-tab="discovery">DISCOVERY</div>
+    <div class="nav-tab" data-tab="msr">MSR SUITE</div>
+    <div class="nav-tab" data-tab="pos">POS VAULT</div>
+    <div class="nav-tab" data-tab="terminal">TERMINAL</div>
+    <div class="nav-tab" data-tab="bridge">BRIDGE</div>
+  </div>
+</div>
+
+<!-- LEFT PANEL: Multi-tab -->
+<div class="side-panel side-panel-left">
+  <div class="panel-header">// COMMAND DECK</div>
+  <div class="panel-body">
+    <div class="panel-tabs">
+      <div class="panel-tab active" onclick="switchLeftPanel('blades')">BLADES</div>
+      <div class="panel-tab" onclick="switchLeftPanel('dry')">DRY TESTS</div>
+      <div class="panel-tab" onclick="switchLeftPanel('knowledge')">KNOWLEDGE</div>
+      <div class="panel-tab" onclick="switchLeftPanel('approvals')">APPROVALS</div>
+      <div class="panel-tab" onclick="switchLeftPanel('prospects')">PROSPECTS</div>
+    </div>
+    <div class="panel-content active" id="panel-blades">
+      <div id="knife-list"></div>
+    </div>
+    <div class="panel-content" id="panel-dry">
+      <div style="font-size:8px;color:var(--text-dim);margin-bottom:8px;letter-spacing:1px;">// SAFE TEST ENVIRONMENTS</div>
+      <div id="dry-targets"></div>
+      <button class="dry-all-btn" onclick="sendCmd('dry_all')">RUN ALL DRY TESTS</button>
+    </div>
+    <div class="panel-content" id="panel-knowledge">
+      <div style="font-size:8px;color:var(--text-dim);margin-bottom:8px;letter-spacing:1px;">// ANONYMIZED PATTERN SEARCH</div>
+      <input class="knowledge-input" id="knowledge-query" placeholder="Search patterns, CVEs, architectures..." onkeydown="if(event.key==='Enter')searchKnowledge()">
+      <button class="knowledge-btn" onclick="searchKnowledge()">QUERY TAXONOMY</button>
+      <div id="knowledge-results"></div>
+    </div>
+    <div class="panel-content" id="panel-approvals">
+      <div style="font-size:8px;color:var(--text-dim);margin-bottom:8px;letter-spacing:1px;">// PENDING SAFETY REVIEW</div>
+      <div id="approval-list"></div>
+    </div>
+    <div class="panel-content" id="panel-prospects">
+      <div style="font-size:8px;color:var(--text-dim);margin-bottom:8px;letter-spacing:1px;">// LEGITIMATE OUTREACH</div>
+      <div id="prospect-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- RIGHT PANEL: Multi-tab -->
+<div class="side-panel side-panel-right">
+  <div class="panel-header">// COGNITIVE STREAM</div>
+  <div class="panel-body">
+    <div class="panel-tabs">
+      <div class="panel-tab active" onclick="switchRightPanel('events')">EVENTS</div>
+      <div class="panel-tab" onclick="switchRightPanel('ai')">AI CHAT</div>
+      <div class="panel-tab" onclick="switchRightPanel('thinking')">THINKING</div>
+    </div>
+    <div class="panel-content active" id="panel-events">
+      <div class="event-log" id="event-log"></div>
+    </div>
+    <div class="panel-content" id="panel-ai">
+      <div class="ai-chat-container">
+        <div class="ai-thinking" id="ai-chat-log"></div>
+        <div class="ai-input-row">
+          <input class="ai-input" id="ai-input" placeholder="Ask the AI core..." onkeydown="if(event.key==='Enter')sendAIChat()">
+          <button class="ai-send" onclick="sendAIChat()">SEND</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel-content" id="panel-thinking">
+      <div class="ai-thinking" id="ai-thinking-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- CENTER: Task Progress -->
+<div class="task-panel" id="task-panel">
+  <div class="task-header"><span>// TASK PROGRESS</span><span class="task-close" onclick="closeTaskPanel()">×</span></div>
+  <div class="task-progress-bar"><div class="task-progress-fill" id="task-progress-fill" style="width:0%"></div></div>
+  <div class="task-info"><span>Operation: <span id="task-name">Idle</span></span><span id="task-percent">0%</span></div>
+</div>
+
+<!-- COMMAND BAR -->
+<div class="cmd-bar">
+  <button class="cmd-btn" onclick="sendCmd('dream')">DREAM</button>
+  <button class="cmd-btn" onclick="sendCmd('heal')">HEAL</button>
+  <button class="cmd-btn danger" onclick="sendCmd('swarm')">SWARM</button>
+  <button class="cmd-btn" onclick="sendCmd('report')">REPORT</button>
+  <button class="cmd-btn gold" onclick="sendCmd('patch_gen')">PATCH</button>
+  <button class="cmd-btn" onclick="sendCmd('learn')">LEARN</button>
+  <button class="cmd-btn" onclick="showToolGen()">FORGE TOOL</button>
+  <button class="cmd-btn" onclick="sendCmd('metrics')">METRICS</button>
+</div>
+
+<!-- RETICLE -->
+<div class="reticle">
+  <div class="reticle-ring reticle-ring-1"></div><div class="reticle-ring reticle-ring-2"></div>
+  <div class="reticle-ring reticle-ring-3"></div><div class="reticle-core"></div>
+</div>
+
+<!-- BOTTOM METRICS -->
+<div class="metrics-bar">
+  <div class="metric-group">
+    <div class="metric-title">// CPU LOAD</div>
+    <div class="gauge-container">
+      <svg class="gauge-svg" viewBox="0 0 50 28"><path class="gauge-bg" d="M5,23 A20,20 0 0,1 45,23"/><path class="gauge-fill" id="gauge-cpu-kernel" d="M5,23 A20,20 0 0,1 45,23" stroke="var(--cyan-blade)" stroke-dasharray="63" stroke-dashoffset="63"/><text class="gauge-text" x="25" y="24" id="gauge-cpu-kernel-text">0%</text></svg>
+      <div style="flex:1">
+        <div class="metric-row"><span class="metric-label">GENESIS KERNEL</span><span class="metric-value" id="cpu-kernel">12%</span></div>
+        <div class="metric-track"><div class="metric-fill" id="bar-kernel" style="width:12%;background:var(--cyan-blade);color:var(--cyan-blade)"></div></div>
+      </div>
+    </div>
+    <div class="gauge-container">
+      <svg class="gauge-svg" viewBox="0 0 50 28"><path class="gauge-bg" d="M5,23 A20,20 0 0,1 45,23"/><path class="gauge-fill" id="gauge-cpu-cortex" d="M5,23 A20,20 0 0,1 45,23" stroke="var(--magenta-venom)" stroke-dasharray="63" stroke-dashoffset="63"/><text class="gauge-text" x="25" y="24" id="gauge-cpu-cortex-text">0%</text></svg>
+      <div style="flex:1">
+        <div class="metric-row"><span class="metric-label">HYPERGRAPH</span><span class="metric-value" id="cpu-cortex">34%</span></div>
+        <div class="metric-track"><div class="metric-fill" id="bar-cortex" style="width:34%;background:var(--magenta-venom);color:var(--magenta-venom)"></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="metric-group">
+    <div class="metric-title">// MEMORY</div>
+    <div class="metric-row"><span class="metric-label">KNOWLEDGE GRAPH</span><span class="metric-value" id="mem-graph">142MB</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-graph" style="width:28%;background:var(--cyan-blade);color:var(--cyan-blade)"></div></div>
+    <div class="metric-row"><span class="metric-label">SANDBOX POOL</span><span class="metric-value" id="mem-sandbox">67MB</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-sandbox" style="width:45%;background:var(--toxic-orange);color:var(--toxic-orange)"></div></div>
+  </div>
+  <div class="metric-group">
+    <div class="metric-title">// GRAPH STATE</div>
+    <div class="metric-row"><span class="metric-label">NODES</span><span class="metric-value" id="stat-nodes">1,247</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-nodes" style="width:62%;background:var(--cyan-blade);color:var(--cyan-blade)"></div></div>
+    <div class="metric-row"><span class="metric-label">EDGES</span><span class="metric-value" id="stat-edges">3,891</span></div>
+    <div class="metric-track"><div class="metric-fill" id="bar-edges" style="width:78%;background:var(--magenta-venom);color:var(--magenta-venom)"></div></div>
+  </div>
+  <div class="metric-group">
+    <div class="metric-title">// SWARM STATUS</div>
+    <div class="gauge-container">
+      <svg class="gauge-svg" viewBox="0 0 50 28"><path class="gauge-bg" d="M5,23 A20,20 0 0,1 45,23"/><path class="gauge-fill" id="gauge-agents" d="M5,23 A20,20 0 0,1 45,23" stroke="var(--acid-green)" stroke-dasharray="63" stroke-dashoffset="63"/><text class="gauge-text" x="25" y="24" id="gauge-agents-text">0</text></svg>
+      <div style="flex:1">
+        <div class="metric-row"><span class="metric-label">ACTIVE AGENTS</span><span class="metric-value" id="stat-agents">7</span></div>
+        <div class="metric-track"><div class="metric-fill" id="bar-agents" style="width:35%;background:var(--acid-green);color:var(--acid-green)"></div></div>
+      </div>
+    </div>
+    <div class="gauge-container">
+      <svg class="gauge-svg" viewBox="0 0 50 28"><path class="gauge-bg" d="M5,23 A20,20 0 0,1 45,23"/><path class="gauge-fill" id="gauge-task" d="M5,23 A20,20 0 0,1 45,23" stroke="var(--toxic-orange)" stroke-dasharray="63" stroke-dashoffset="63"/><text class="gauge-text" x="25" y="24" id="gauge-task-text">0%</text></svg>
+      <div style="flex:1">
+        <div class="metric-row"><span class="metric-label">TASK COMPLETION</span><span class="metric-value" id="stat-task">65%</span></div>
+        <div class="metric-track"><div class="metric-fill" id="bar-task" style="width:65%;background:var(--toxic-orange);color:var(--toxic-orange)"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- REPORT MODAL -->
+<div class="report-modal" id="report-modal"><div class="report-close" onclick="closeReport()">×</div><div class="report-content" id="report-content"></div></div>
+
+<!-- TOOL GENERATOR MODAL -->
+<div class="tool-gen-panel" id="tool-gen-panel">
+  <div class="tool-gen-header">
+    <span>// SWARM FORGE — TOOL GENERATOR</span>
+    <span class="tool-gen-close" onclick="closeToolGen()">×</span>
+  </div>
+  <div class="tool-gen-label">TARGET DESCRIPTION</div>
+  <input class="tool-gen-input" id="tool-target" placeholder="e.g., Zebra TC53 with Android 11, web app with Apache 2.4">
+  <div class="tool-gen-label">ATTACK VECTOR / GOAL</div>
+  <input class="tool-gen-input" id="tool-vector" placeholder="e.g., firmware bypass, XSS chain, MDM policy test">
+  <div class="tool-gen-label">OUTPUT FORMAT</div>
+  <select class="tool-gen-input" id="tool-format" style="color:var(--text-mid);">
+    <option value="rust">Rust Binary</option>
+    <option value="python">Python Script</option>
+    <option value="bash">Bash One-liner</option>
+    <option value="yaml">Ansible Playbook</option>
+  </select>
+  <button class="tool-gen-btn" onclick="generateTool()">FORGE CUSTOM TOOL</button>
+  <div class="tool-gen-output" id="tool-gen-output">// Tool code will appear here after generation...</div>
+</div>
+<script>
+/* ===== WEBSOCKET ===== */
+let ws = null;
+let reconnectInterval = null;
+
+function connectWS() {
+  ws = new WebSocket('ws://localhost:8765');
+  ws.onopen = () => {
+    const s = document.getElementById('conn-status');
+    s.textContent = 'ONLINE'; s.className = 'conn-status connected';
+    addEvent('AETHERMIND connected to BIOTEKENGINE organism', 'ok');
+    addAIThought('system', 'Connected to organism. Cognitive bridge established.');
+    if (reconnectInterval) { clearInterval(reconnectInterval); reconnectInterval = null; }
+  };
+  ws.onmessage = (e) => {
+    try { handleWSMessage(JSON.parse(e.data)); }
+    catch(err) { addEvent('Raw: ' + e.data.substring(0, 80), 'info'); }
+  };
+  ws.onclose = () => {
+    const s = document.getElementById('conn-status');
+    s.textContent = 'OFFLINE'; s.className = 'conn-status disconnected';
+    addEvent('AETHERMIND connection lost — reconnecting...', 'err');
+    addAIThought('error', 'Connection lost. Attempting synaptic reconnection...');
+    if (!reconnectInterval) reconnectInterval = setInterval(connectWS, 3000);
+  };
+  ws.onerror = (err) => { addEvent('WebSocket error', 'err'); };
+}
+
+function handleWSMessage(data) {
+  if (data.type === 'state_snapshot') {
+    addEvent('Organism active: ' + data.genesis_active + ' | Nodes: ' + data.hypergraph_nodes, 'ok');
+    addAIThought('system', 'State snapshot received. Hypergraph has ' + data.hypergraph_nodes + ' nodes.');
+  }
+  else if (data.type === 'metrics') {
+    updateMetrics(data);
+    addAIThought('system', 'Metrics updated. CPU kernel: ' + data.cpu_kernel + '%, Task completion: ' + data.task_completion + '%');
+  }
+  else if (data.type === 'dream_result') {
+    addEvent('Dream cycle complete: ' + data.predictions + ' predictions', 'ok');
+    addAIThought('action', 'Dream cycle synthesized ' + data.predictions + ' predictive attack paths.');
+    updateTaskProgress('Dream Cycle', 100);
+  }
+  else if (data.type === 'swarm_result') {
+    const level = data.findings > 0 ? 'warn' : 'ok';
+    addEvent('Swarm on ' + data.target + ': ' + data.findings + ' findings', level);
+    addAIThought('action', 'Swarm campaign against ' + data.target + ' complete. ' + data.findings + ' findings committed to hypergraph.');
+    updateTaskProgress('Swarm Campaign', 100);
+  }
+  else if (data.type === 'heal_result') {
+    addEvent('Immune scan: ' + data.health + '% | Resurrected: ' + data.resurrected, 'ok');
+    addAIThought('system', 'Immune diagnostics complete. System health: ' + data.health + '%. ' + data.resurrected + ' bots resurrected.');
+    updateTaskProgress('Immune Scan', 100);
+  }
+  else if (data.type === 'report') {
+    showReport(data.content);
+    addAIThought('system', 'Security assessment report generated. ' + data.content.length + ' characters.');
+    updateTaskProgress('Report Generation', 100);
+  }
+  else if (data.type === 'patch_gen') {
+    addEvent('Patch generation complete: ' + data.patches + ' patches ready', 'ok');
+    addAIThought('action', 'Patch engine generated ' + data.patches + ' remediation patches. Awaiting approval.');
+  }
+  else if (data.type === 'learn_result') {
+    addEvent('Learning cycle: ' + data.patterns + ' patterns found', 'ok');
+    addAIThought('system', 'Autonomous learning cycle complete. ' + data.patterns + ' new patterns ingested into taxonomy.');
+  }
+  else if (data.type === 'error') {
+    addEvent('Error: ' + data.message, 'err');
+    addAIThought('error', 'Error: ' + data.message);
+  }
+  else if (data.StateUpdate) {
+    addEvent('[' + data.StateUpdate.component + '] ' + data.StateUpdate.state, 'info');
+    addAIThought('system', '[' + data.StateUpdate.component + '] ' + data.StateUpdate.state + ': ' + data.StateUpdate.detail);
+  }
+  else if (data.MetricsUpdate) {
+    const m = data.MetricsUpdate;
+    updateMetrics({ cpu_kernel: m.cpu_kernel, cpu_cortex: m.cpu_cortex, mem_graph: m.mem_graph, mem_sandbox: m.mem_sandbox, nodes: m.nodes, edges: m.edges, active_agents: m.active_agents, pending: m.pending, task_completion: m.task_completion });
+  }
+  else if (data.EventLog) {
+    const e = data.EventLog;
+    const level = e.level === 'err' ? 'err' : e.level === 'warn' ? 'warn' : e.level === 'ok' ? 'ok' : 'info';
+    addEvent('[' + e.actor + '] ' + e.action, level);
+  }
+  else if (data.approval_request) {
+    addApproval(data.approval_request);
+  }
+}
+
+function sendCmd(action) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) { addEvent('Cannot send — organism offline', 'err'); addAIThought('error', 'Cannot dispatch command. Organism offline.'); return; }
+  let payload = { action };
+  if (action === 'swarm') { const t = prompt('Enter authorized target:'); if (!t) return; payload.target = t; }
+  if (action === 'patch_gen') { payload = { action: 'patch_gen' }; }
+  if (action === 'learn') { payload = { action: 'learn' }; }
+  ws.send(JSON.stringify(payload));
+  addEvent('Command: ' + action.toUpperCase(), 'info');
+  addAIThought('action', 'Dispatching command: ' + action.toUpperCase() + ' to organism...');
+  if (['dream','swarm','heal','report','patch_gen','learn'].includes(action)) {
+    showTaskPanel(action === 'dream' ? 'Dream Cycle' : action === 'swarm' ? 'Swarm Campaign' : action === 'heal' ? 'Immune Scan' : action === 'patch_gen' ? 'Patch Generation' : action === 'learn' ? 'Learning Cycle' : 'Report Generation');
+    simulateTaskProgress();
+  }
+}
+
+/* ===== PANEL SWITCHING ===== */
+function switchLeftPanel(name) {
+  document.querySelectorAll('#panel-blades, #panel-dry, #panel-knowledge, #panel-approvals, #panel-prospects').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.querySelectorAll('.side-panel-left .panel-tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+}
+function switchRightPanel(name) {
+  document.querySelectorAll('#panel-events, #panel-ai, #panel-thinking').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.querySelectorAll('.side-panel-right .panel-tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+}
+
+/* ===== AI CHAT ===== */
+function sendAIChat() {
+  const input = document.getElementById('ai-input');
+  const msg = input.value.trim(); if (!msg) return;
+  input.value = '';
+  addAIChat('USER', msg);
+  addAIThought('system', 'User query: "' + msg + '"');
+  addAIThought('system', 'Querying hypergraph for context... Traversing ' + dots.length + ' nodes...');
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    addAIChat('AI', '[OFFLINE] Organism not connected. Cannot query cognitive core.');
+    return;
+  }
+  ws.send(JSON.stringify({ action: 'speak', message: msg }));
+  setTimeout(() => {
+    addAIThought('system', 'Dolphin 3.0 processing with hypergraph RAG context...');
+    addAIChat('AI', 'Analyzing "' + msg + '" against knowledge graph... Based on ' + dots.length + ' learned patterns, the most relevant insight is: [This would be the actual AI response from Dolphin GGUF via Ollama]');
+  }, 800);
+}
+
+function addAIChat(sender, text) {
+  const log = document.getElementById('ai-chat-log');
+  const div = document.createElement('div');
+  div.style.cssText = 'margin-bottom:8px;padding:6px 8px;background:rgba(0,0,0,0.3);border-left:2px solid ' + (sender === 'AI' ? 'var(--cyan-blade)' : 'var(--acid-green)') + ';';
+  div.innerHTML = '<span style="color:' + (sender === 'AI' ? 'var(--cyan-blade)' : 'var(--acid-green)') + ';font-size:8px;letter-spacing:2px;">' + sender + '</span><div style="color:var(--text-mid);font-size:9px;margin-top:2px;">' + text + '</div>';
+  log.appendChild(div); log.scrollTop = log.scrollHeight;
+}
+
+function addAIThought(type, text) {
+  const log = document.getElementById('ai-thinking-log');
+  const div = document.createElement('div');
+  div.className = 'ai-thought ' + type;
+  const now = new Date(); const time = now.toTimeString().split(' ')[0];
+  div.innerHTML = '<span class="ai-thought-time">[' + time + ']</span>' + text;
+  log.appendChild(div); log.scrollTop = log.scrollHeight;
+}
+
+/* ===== TASK PROGRESS ===== */
+function showTaskPanel(name) { document.getElementById('task-panel').classList.add('active'); updateTaskProgress(name, 0); }
+function closeTaskPanel() { document.getElementById('task-panel').classList.remove('active'); }
+function updateTaskProgress(name, pct) {
+  document.getElementById('task-progress-fill').style.width = pct + '%';
+  document.getElementById('task-percent').textContent = pct + '%';
+  document.getElementById('task-name').textContent = name;
+  if (pct >= 100) setTimeout(closeTaskPanel, 2000);
+}
+let taskSimInterval = null;
+function simulateTaskProgress() {
+  let p = 0; if (taskSimInterval) clearInterval(taskSimInterval);
+  taskSimInterval = setInterval(() => { p += Math.random() * 15; if (p > 95) p = 95; updateTaskProgress(document.getElementById('task-name').textContent, Math.floor(p)); }, 500);
+}
+
+/* ===== REPORT ===== */
+function showReport(content) { document.getElementById('report-content').textContent = content; document.getElementById('report-modal').classList.add('active'); }
+function closeReport() { document.getElementById('report-modal').classList.remove('active'); }
+
+/* ===== TOOL GENERATOR ===== */
+function showToolGen() { document.getElementById('tool-gen-panel').classList.add('active'); }
+function closeToolGen() { document.getElementById('tool-gen-panel').classList.remove('active'); }
+
+function generateTool() {
+  const target = document.getElementById('tool-target').value;
+  const vector = document.getElementById('tool-vector').value;
+  const format = document.getElementById('tool-format').value;
+  if (!target || !vector) { alert('Enter target and vector'); return; }
+  const output = document.getElementById('tool-gen-output');
+  output.textContent = '// FORGING CUSTOM TOOL...\n// Target: ' + target + '\n// Vector: ' + vector + '\n// Format: ' + format + '\n\n';
+  addAIThought('action', 'SwarmForge synthesizing custom tool for ' + target + ' targeting ' + vector);
+  setTimeout(() => {
+    let code = '';
+    if (format === 'rust') {
+      code = 'use reqwest;\nuse serde_json;\n\n// Auto-generated by SwarmForge v2.0\n// Target: ' + target + '\n// Vector: ' + vector + '\n\n#[tokio::main]\nasync fn main() {\n    // Custom probe logic for ' + vector + '\n    println!("Probe initialized for ' + target + '");\n}';
+    } else if (format === 'python') {
+      code = "#!/usr/bin/env python3\n# Auto-generated by SwarmForge v2.0\n# Target: " + target + "\n# Vector: " + vector + "\n\nimport requests\n\ndef probe_target():\n    \"\"\"Custom probe for " + vector + "\"\"\"\n    print(\"Probing " + target + "\")\n\nif __name__ == \"__main__\":\n    probe_target()";
+    } else {
+      code = '#!/bin/bash\n# Auto-generated by SwarmForge v2.0\n# Target: ' + target + '\n# Vector: ' + vector + '\n\necho "[+] Initiating ' + vector + ' against ' + target + '"\n# Insert custom payload here';
+    }
+    output.textContent += code;
+    addAIThought('system', 'Tool forged successfully. ' + code.length + ' bytes generated.');
+    addEvent('SwarmForge generated custom ' + format + ' tool for ' + target, 'ok');
+  }, 1200);
+}
+
+/* ===== KNOWLEDGE SEARCH ===== */
+function searchKnowledge() {
+  const q = document.getElementById('knowledge-query').value.trim();
+  if (!q) return;
+  const results = document.getElementById('knowledge-results');
+  results.innerHTML = '<div style="color:var(--text-dim);font-size:9px;">Searching taxonomy for "' + q + '"...</div>';
+  addAIThought('system', 'Querying knowledge taxonomy for pattern: "' + q + '"');
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    results.innerHTML = '<div style="color:var(--blood-fresh);">Organism offline. Cannot query taxonomy.</div>';
+    return;
+  }
+  ws.send(JSON.stringify({ action: 'knowledge', query: q }));
+  setTimeout(() => {
+    results.innerHTML = '<div class="knowledge-result"><div class="k-pattern">Pattern: ' + q + ' in Apache + OpenSSL stacks</div><div class="k-meta">Occurrences: 12 | Confidence: 87% | Category: VulnerabilityPattern</div></div>' +
+      '<div class="knowledge-result"><div class="k-pattern">Pattern: ' + q + ' bypass in Zebra MDM</div><div class="k-meta">Occurrences: 3 | Confidence: 92% | Category: HardwareProfile</div></div>';
+  }, 600);
+}
+
+/* ===== APPROVALS ===== */
+function addApproval(req) {
+  const list = document.getElementById('approval-list');
+  const riskClass = req.risk_level === 'Critical' ? 'risk-high' : req.risk_level === 'High' ? 'risk-high' : req.risk_level === 'Medium' ? 'risk-medium' : 'risk-low';
+  const div = document.createElement('div');
+  div.className = 'approval-item ' + riskClass;
+  div.id = 'approval-' + req.id;
+  div.innerHTML = '<div class="approval-id">' + req.id + '</div><div class="approval-desc">' + req.description + '</div><div class="approval-target">Target: ' + req.target + ' | Risk: ' + req.risk_level + '</div>' +
+    '<div class="approval-btns"><button class="approval-btn approve-btn" onclick="approveAction('' + req.id + '')">APPROVE</button><button class="approval-btn deny-btn" onclick="denyAction('' + req.id + '')">DENY</button><button class="approval-btn dry-btn" onclick="dryAction('' + req.id + '')">DRY</button></div>';
+  list.insertBefore(div, list.firstChild);
+}
+function approveAction(id) {
+  if (ws) ws.send(JSON.stringify({ action: 'approve', id: id }));
+  addEvent('Approval ' + id + ' granted', 'ok');
+  addAIThought('action', 'Human operator APPROVED action ' + id + '. Executing...');
+  const el = document.getElementById('approval-' + id); if (el) el.style.opacity = '0.3';
+}
+function denyAction(id) {
+  if (ws) ws.send(JSON.stringify({ action: 'deny', id: id }));
+  addEvent('Approval ' + id + ' denied', 'warn');
+  addAIThought('warning', 'Human operator DENIED action ' + id + '. Blocked.');
+  const el = document.getElementById('approval-' + id); if (el) el.remove();
+}
+function dryAction(id) {
+  if (ws) ws.send(JSON.stringify({ action: 'approve_dry', id: id }));
+  addEvent('Approval ' + id + ' granted as DRY TEST', 'ok');
+  addAIThought('system', 'Human operator approved DRY TEST for ' + id + '. Running in sandbox.');
+  const el = document.getElementById('approval-' + id); if (el) el.style.opacity = '0.3';
+}
+
+/* ===== DRY TEST TARGETS ===== */
+const DRY_TARGETS = [
+  { name: 'dummy_web_app', type: 'WEB', desc: 'Vulnerable web app with XSS, SQLi, CSRF' },
+  { name: 'dummy_api_server', type: 'API', desc: 'REST API with auth bypass and rate limit issues' },
+  { name: 'dummy_android_emulator', type: 'ANDROID', desc: 'Android 11 emulator with ADB exposure' },
+  { name: 'dummy_ios_simulator', type: 'IOS', desc: 'iOS 15 simulator with jailbreak detection bypass' },
+  { name: 'dummy_zebra_firmware', type: 'ZEBRA', desc: 'TC53 firmware with unsigned update vulnerability' },
+  { name: 'dummy_pos_terminal', type: 'POS', desc: 'PCI-DSS scope misconfiguration and plaintext logging' },
+  { name: 'dummy_network_stack', type: 'NETWORK', desc: 'Misconfigured firewall and exposed services' },
+  { name: 'dummy_auth_service', type: 'AUTH', desc: 'Weak JWT implementation and session fixation' },
+];
+
+function initDryTargets() {
+  const container = document.getElementById('dry-targets');
+  container.innerHTML = DRY_TARGETS.map(t =>
+    '<div class="dry-target" onclick="runDryTest('' + t.name + '')">' +
+    '<span class="dry-target-name">' + t.name + '</span>' +
+    '<span class="dry-target-type">' + t.type + '</span></div>'
+  ).join('');
+}
+
+function runDryTest(target) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) { addEvent('Cannot run dry test — offline', 'err'); return; }
+  ws.send(JSON.stringify({ action: 'dry_dummy', target: target }));
+  addEvent('Dry test dispatched: ' + target, 'info');
+  addAIThought('system', 'Running dry test against ' + target + ' (sandbox environment, no real systems touched)');
+  showTaskPanel('Dry Test: ' + target);
+  simulateTaskProgress();
+}
+
+/* ===== PROSPECTS ===== */
+function initProspects() {
+  const list = document.getElementById('prospect-list');
+  list.innerHTML = '<div style="color:var(--text-dim);font-size:9px;padding:10px;">Click "FIND PROSPECTS" in command bar to generate outreach targets based on anonymized knowledge patterns.</div>';
+}
+
+/* ===== METRICS & GAUGES ===== */
+function updateMetrics(data) {
+  if (data.cpu_kernel !== undefined) { document.getElementById('cpu-kernel').textContent = data.cpu_kernel + '%'; document.getElementById('bar-kernel').style.width = data.cpu_kernel + '%'; setGauge('gauge-cpu-kernel', data.cpu_kernel); }
+  if (data.cpu_cortex !== undefined) { document.getElementById('cpu-cortex').textContent = data.cpu_cortex + '%'; document.getElementById('bar-cortex').style.width = data.cpu_cortex + '%'; setGauge('gauge-cpu-cortex', data.cpu_cortex); }
+  if (data.mem_graph !== undefined) { document.getElementById('mem-graph').textContent = data.mem_graph + 'MB'; document.getElementById('bar-graph').style.width = Math.min(data.mem_graph / 5, 100) + '%'; }
+  if (data.mem_sandbox !== undefined) { document.getElementById('mem-sandbox').textContent = data.mem_sandbox + 'MB'; document.getElementById('bar-sandbox').style.width = Math.min(data.mem_sandbox / 2, 100) + '%'; }
+  if (data.nodes !== undefined) { document.getElementById('stat-nodes').textContent = data.nodes.toLocaleString(); document.getElementById('bar-nodes').style.width = Math.min(data.nodes / 20, 100) + '%'; }
+  if (data.edges !== undefined) { document.getElementById('stat-edges').textContent = data.edges.toLocaleString(); document.getElementById('bar-edges').style.width = Math.min(data.edges / 50, 100) + '%'; }
+  if (data.active_agents !== undefined) { document.getElementById('stat-agents').textContent = data.active_agents; document.getElementById('bar-agents').style.width = Math.min(data.active_agents * 5, 100) + '%'; setGauge('gauge-agents', Math.min(data.active_agents * 5, 100)); document.getElementById('gauge-agents-text').textContent = data.active_agents; }
+  if (data.task_completion !== undefined) { document.getElementById('stat-task').textContent = data.task_completion + '%'; document.getElementById('bar-task').style.width = data.task_completion + '%'; setGauge('gauge-task', data.task_completion); document.getElementById('gauge-task-text').textContent = data.task_completion + '%'; }
+}
+function setGauge(id, pct) {
+  const el = document.getElementById(id); if (!el) return;
+  const maxOffset = 63; const offset = maxOffset - (pct / 100) * maxOffset;
+  el.style.strokeDashoffset = offset;
+  const textId = id + '-text'; const textEl = document.getElementById(textId);
+  if (textEl && !textId.includes('agents')) textEl.textContent = Math.floor(pct) + '%';
+}
+
+/* ===== EVENT LOG ===== */
+const eventLog = document.getElementById('event-log');
+function addEvent(text, type) {
+  const now = new Date(); const time = now.toTimeString().split(' ')[0];
+  const div = document.createElement('div');
+  div.className = 'event-line type-' + type;
+  div.innerHTML = '<span class="event-time">[' + time + ']</span>' + text;
+  eventLog.insertBefore(div, eventLog.firstChild);
+  if (eventLog.children.length > 30) eventLog.removeChild(eventLog.lastChild);
+}
+
+/* ===== 3D CUBE ENGINE ===== */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H, CX, CY;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; CX = W / 2; CY = H / 2; }
+window.addEventListener('resize', resize); resize();
+function rotateX(a) { const c = Math.cos(a), s = Math.sin(a); return [1,0,0,0,0,c,-s,0,0,s,c,0,0,0,0,1]; }
+function rotateY(a) { const c = Math.cos(a), s = Math.sin(a); return [c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]; }
+function rotateZ(a) { const c = Math.cos(a), s = Math.sin(a); return [c,-s,0,0,s,c,0,0,0,0,1,0,0,0,0,1]; }
+function multiply(a,b) { const o = []; for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[i*4+k]*b[k*4+j];o[i*4+j]=s;} return o; }
+function transform(v,m) { return [v[0]*m[0]+v[1]*m[1]+v[2]*m[2]+v[3]*m[3], v[0]*m[4]+v[1]*m[5]+v[2]*m[6]+v[3]*m[7], v[0]*m[8]+v[1]*m[9]+v[2]*m[10]+v[3]*m[11], v[0]*m[12]+v[1]*m[13]+v[2]*m[14]+v[3]*m[15]]; }
+function project(v) { const p = 3.5; const s = p/(p+v[2]); return [v[0]*s*200, v[1]*s*200, v[2], s]; }
+
+const PALETTE = {
+  IDLE: { rgb: [40,60,80], glow: 'rgba(40,60,80,0.3)', pulse: 0.2, speed: 0.015 },
+  ACTIVE: { rgb: [0,240,255], glow: 'rgba(0,240,255,0.4)', pulse: 0.9, speed: 0.05 },
+  PROCESSING: { rgb: [255,0,170], glow: 'rgba(255,0,170,0.4)', pulse: 1.0, speed: 0.08 },
+  ERROR: { rgb: [255,0,50], glow: 'rgba(255,0,50,0.5)', pulse: 1.0, speed: 0.12 },
+  COMPLETE: { rgb: [0,255,100], glow: 'rgba(0,255,100,0.3)', pulse: 0.6, speed: 0.03 },
+  WARNING: { rgb: [255,136,0], glow: 'rgba(255,136,0,0.4)', pulse: 0.7, speed: 0.06 },
+};
+
+const KNIFE_DATA = [
+  { name: 'NUDGE', status: 'IDLE', desc: 'Gentle service probe. Sends minimal packets to detect live hosts without triggering IDS thresholds. Ideal for initial reconnaissance of sensitive networks.', meta: 'STEALTH: HIGH | NOISE: MINIMAL | SIG: NONE' },
+  { name: 'COLD RESET', status: 'IDLE', desc: 'Forces a graceful service restart to observe recovery behavior, error handling, and state leakage. Maps resilience patterns and session persistence flaws.', meta: 'IMPACT: MEDIUM | DURATION: 2-5s | SAFE: YES' },
+  { name: 'DEEP PROBE', status: 'IDLE', desc: 'Deep packet inspection and protocol anomaly detection. Analyzes handshake sequences, header fields, and payload structures for implementation deviations.', meta: 'DEPTH: FULL | PROTOCOL: ANY | TIMEOUT: 30s' },
+  { name: 'GENESIS KERNEL', status: 'ACTIVE', desc: 'The brainstem of BIOTEKENGINE. Self-introspection engine that monitors the organism's own health, activation state, and cognitive safeguards. Always running.', meta: 'CRITICAL: YES | AUTO: YES | WATCHDOG: ARMED' },
+  { name: 'HYPERGRAPH', status: 'ACTIVE', desc: 'Living knowledge graph storing all findings, predictions, assets, and mitigations. Grows with every engagement. The organism's permanent memory.', meta: 'PERSISTENT: YES | NODES: LIVE | EDGES: DYNAMIC' },
+  { name: 'SWARM FORGE', status: 'IDLE', desc: 'Dynamic tool synthesis engine. Reads hypergraph context and generates custom scanners, payloads, and proof-of-concept scripts tailored to the target stack.', meta: 'OUTPUT: CUSTOM | LANG: RUST/PYTHON | COMPILE: JIT' },
+  { name: 'DREAM ENGINE', status: 'IDLE', desc: 'Predictive adversarial simulation. Traverses the hypergraph to generate attack path hypotheses, then validates them through quantum confidence filtering.', meta: 'PREDICTIVE: YES | CONFIDENCE: 0.85 | ENTANGLE: ON' },
+  { name: 'RESONANCE FIELD', status: 'IDLE', desc: 'Quantum-inspired error correction system. Holds multiple hypotheses in superposition, collapses high-confidence findings, and decays noise over time.', meta: 'ENTROPY: 0.15 | DECAY: 0.001 | LEARN: ADAPTIVE' },
+  { name: 'HARDWARE IFACE', status: 'IDLE', desc: 'Physical device abstraction layer. Manages Zebra TC53/TC72, Android, and iOS testbed profiles. All device research data is encrypted and proprietary.', meta: 'DEVICES: 4 | ENCRYPTED: YES | LAB ONLY: YES' },
+  { name: 'AETHER CORE', status: 'ACTIVE', desc: 'The synaptic message bus. All modules communicate through broadcast channels. No direct coupling. Gossip protocol for distributed agent coordination.', meta: 'CHANNELS: 1024 | GOSSIP: ON | KILL-SWITCH: ARMED' },
+  { name: 'LILITH CORE', status: 'IDLE', desc: 'Local AI cognition bridge to Dolphin 3.0 GGUF. Queries hypergraph before every response. All inference runs offline. No data leaves the machine.', meta: 'MODEL: dolphin3.0-llama3.2-3b | OFFLINE: YES | RAG: ON' },
+  { name: 'PHANTOM PERSIST', status: 'IDLE', desc: 'Adversarial simulation bot. Tests client EDR/SIEM evasion within authorized scope, then reports exactly how it bypassed detection for hardening.', meta: 'STEALTH: ADAPTIVE | REPORT: FULL | ETHICAL: YES' },
+  { name: 'AK47 ORCH', status: 'IDLE', desc: 'High-volume payload orchestrator. Coordinates mass scanning campaigns across distributed swarm nodes with rate limiting and backoff logic.', meta: 'RATE: ADAPTIVE | BACKOFF: EXPONENTIAL | SAFE: YES' },
+  { name: 'ZEBRA PROBE', status: 'IDLE', desc: 'Specialized Zebra TC53/TC72 enterprise device scanner. Tests MDM policies, firmware integrity, and Android enterprise container isolation.', meta: 'TARGET: ZEBRA | MDM: TEST | FIRMWARE: AUDIT' },
+  { name: 'NEON BLADE', status: 'IDLE', desc: 'Web application attack surface mapper. Auto-detects XSS, SQLi, SSRF, IDOR, LFI, and XXE vectors through context-aware payload generation.', meta: 'VECTORS: 6+ | AUTH: BYPASS TEST | SESSION: HIJACK' },
+  { name: 'KNOWLEDGE INGEST', status: 'IDLE', desc: 'Automated intelligence ingestion pipeline. Parses CVE databases, exploit DBs, and security advisories into the hypergraph as structured nodes.', meta: 'SOURCES: MULTI | FORMAT: JSON/XML | DEDUP: ON' },
+  { name: 'VECTOR INDEX', status: 'IDLE', desc: 'Semantic embedding index for the hypergraph. Enables similarity search across findings, predictions, and historical attack patterns.', meta: 'DIM: 768 | METRIC: COSINE | INDEX: HNSW' },
+  { name: 'QUERY ENGINE', status: 'IDLE', desc: 'Natural language interface to the hypergraph. Converts security questions into graph traversals and returns contextual, evidence-backed answers.', meta: 'LANG: EN | RESPONSE: STRUCTURED | CONFIDENCE: SCORED' },
+  { name: 'EXPORT PIPE', status: 'IDLE', desc: 'Encrypted report generation and client data export. Produces PDF/Markdown security assessment reports with full chain of custody.', meta: 'FORMAT: PDF/MD | ENCRYPT: AES-256 | SIGN: ED25519' },
+  { name: 'SANDBOX RUN', status: 'IDLE', desc: 'Isolated execution environment for untrusted payloads and proof-of-concept code. Firecracker microVM with 100ms cold start.', meta: 'ISOLATION: MICROVM | TIMEOUT: 30s | NETWORK: RESTRICTED' },
+];
+
+const GRID = 5, DEPTH = 10;
+const dots = [];
+for (let x = 0; x < GRID; x++) for (let y = 0; y < GRID; y++) for (let z = 0; z < DEPTH; z++) {
+  const idx = dots.length;
+  const kd = KNIFE_DATA[idx % KNIFE_DATA.length];
+  let st = kd ? kd.status : 'IDLE';
+  if (!kd) { const r = Math.random(); if (r > 0.97) st = 'ERROR'; else if (r > 0.92) st = 'WARNING'; else if (r > 0.85) st = 'PROCESSING'; else if (r > 0.70) st = 'COMPLETE'; else if (r > 0.40) st = 'ACTIVE'; }
+  dots.push({ x: (x - GRID / 2 + 0.5) * 0.35, y: (y - GRID / 2 + 0.5) * 0.35, z: (z - DEPTH / 2 + 0.5) * 0.18, state: st, phase: Math.random() * Math.PI * 2, id: idx, name: kd ? kd.name : 'NODE_' + idx, desc: kd ? kd.desc : 'Autonomous security research node', meta: kd ? kd.meta : 'AUTO-GENERATED', lastChange: Date.now(), connections: [] });
+}
+for (let i = 0; i < dots.length; i++) for (let j = i + 1; j < dots.length; j++) {
+  const dx = dots[i].x - dots[j].x, dy = dots[i].y - dots[j].y, dz = dots[i].z - dots[j].z;
+  if (Math.sqrt(dx * dx + dy * dy + dz * dz) < 0.55 && Math.random() > 0.6) dots[i].connections.push(j);
+}
+
+const knifeList = document.getElementById('knife-list');
+function updateKnives() {
+  const active = dots.filter(d => d.state !== 'IDLE').sort((a, b) => b.lastChange - a.lastChange).slice(0, 10);
+  knifeList.innerHTML = active.map(d => {
+    const s = PALETTE[d.state];
+    const color = 'rgb(' + s.rgb[0] + ',' + s.rgb[1] + ',' + s.rgb[2] + ')';
+    return '<div class="knife-item">' +
+      '<div class="knife-icon"><div class="knife-blade" style="background:linear-gradient(180deg,' + color + ',transparent);box-shadow:0 0 8px ' + color + '"></div><div class="knife-handle"></div>' + (d.state === 'ERROR' || d.state === 'PROCESSING' ? '<div class="knife-drip"></div>' : '') + '</div>' +
+      '<span class="knife-name">' + d.name + '</span>' +
+      '<span class="knife-status status-' + (d.state === 'PROCESSING' ? 'PROC' : d.state) + '">' + (d.state === 'PROCESSING' ? 'PROC' : d.state) + '</span>' +
+      '<div class="knife-tooltip"><div class="tooltip-title">// ' + d.name + '</div><div class="tooltip-desc">' + d.desc + '</div><div class="tooltip-meta"><span>' + d.meta + '</span></div></div>' +
+      '</div>';
+  }).join('');
+}
+
+function updateMetricsSim() {
+  const c = { IDLE: 0, ACTIVE: 0, PROCESSING: 0, ERROR: 0, COMPLETE: 0, WARNING: 0 };
+  dots.forEach(d => c[d.state]++);
+  updateMetrics({ cpu_kernel: Math.floor(5 + c.ACTIVE * 0.4), cpu_cortex: Math.floor(10 + c.PROCESSING * 0.8), mem_graph: 142 + c.ACTIVE * 3, mem_sandbox: 67 + c.PROCESSING * 2, nodes: 1247 + c.ACTIVE * 3, edges: 3891 + c.ACTIVE * 7, active_agents: c.ACTIVE + 7, pending: c.WARNING + c.ERROR, task_completion: Math.floor(50 + Math.random() * 30) });
+}
+
+let tick = 0;
+function simulate() {
+  tick++;
+  if (tick % 30 === 0) {
+    const idx = Math.floor(Math.random() * dots.length);
+    const d = dots[idx], old = d.state;
+    const r = Math.random();
+    if (r > 0.98) d.state = 'ERROR'; else if (r > 0.93) d.state = 'WARNING'; else if (r > 0.85) d.state = 'PROCESSING'; else if (r > 0.70) d.state = 'COMPLETE'; else if (r > 0.40) d.state = 'ACTIVE'; else d.state = 'IDLE';
+    if (d.state !== old) {
+      d.lastChange = Date.now();
+      const t = d.state === 'ERROR' ? 'err' : d.state === 'WARNING' ? 'warn' : d.state === 'COMPLETE' ? 'ok' : 'info';
+      const a = d.state === 'ERROR' ? 'FAILED' : d.state === 'PROCESSING' ? 'EXECUTING' : d.state === 'COMPLETE' ? 'FINISHED' : d.state === 'ACTIVE' ? 'SPAWNED' : 'IDLE';
+      addEvent(d.name + ' ' + a, t);
+      if (d.state === 'ACTIVE') addAIThought('action', d.name + ' activated. Deploying to swarm.');
+      if (d.state === 'ERROR') addAIThought('error', d.name + ' encountered an error. Healer notified.');
+    }
+  }
+  if (tick % 60 === 0) updateKnives();
+  if (tick % 45 === 0) updateMetricsSim();
+}
+
+addEvent('GenesisKernel online — self-model loaded', 'ok');
+addEvent('HypergraphCortex initialized — 1,247 nodes', 'ok');
+addEvent('SwarmForge standing by — 0 active compilers', 'info');
+addEvent('DreamingEngine loaded — adversarial sim ready', 'info');
+addEvent('ApprovalGate armed — all actions require human consent', 'ok');
+addEvent('KnowledgeTaxonomy initialized — anonymized pattern storage active', 'ok');
+addEvent('DryTest environments ready — 8 dummy targets loaded', 'ok');
+addEvent('AETHERMIND GUI v2.0 initialized — awaiting organism connection', 'info');
+addAIThought('system', 'BIOTEKENGINE organism awakening...');
+addAIThought('system', 'All cognitive modules loaded. Hypergraph: 1,247 nodes. Safety gate: ARMED.');
+addAIThought('system', 'Awaiting authorized scope and human operator commands.');
+
+let time = 0, autoRotY = 0, camAngleX = 0.15, camAngleY = 0, camAngleZ = 0;
+function draw() {
+  time++; autoRotY += 0.003; simulate();
+  ctx.fillStyle = 'rgba(8,8,12,0.2)';
+  ctx.fillRect(0, 0, W, H);
+  const cam = multiply(multiply(rotateX(camAngleX), rotateY(camAngleY + autoRotY)), rotateZ(camAngleZ));
+  const projected = dots.map(d => { const v = transform([d.x, d.y, d.z, 1], cam); const p = project(v); return { sx: CX + p[0], sy: CY + p[1], depth: p[2], scale: p[3], dot: d }; });
+  projected.sort((a, b) => b.depth - a.depth);
+  ctx.lineWidth = 0.7;
+  for (let i = 0; i < dots.length; i++) {
+    const d = dots[i]; if (d.state === 'IDLE' || d.state === 'COMPLETE') continue;
+    const a = projected.find(p => p.dot === d); if (!a) continue;
+    for (const j of d.connections) { const d2 = dots[j]; if (d2.state === 'IDLE') continue; const b = projected.find(p => p.dot === d2); if (!b) continue; const avg = (a.depth + b.depth) / 2; const alpha = Math.max(0.02, 0.22 - avg * 0.035); const s = PALETTE[d.state]; ctx.strokeStyle = 'rgba(' + s.rgb[0] + ',' + s.rgb[1] + ',' + s.rgb[2] + ',' + alpha + ')'; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
+  }
+  for (const p of projected) {
+    const d = p.dot, s = PALETTE[d.state];
+    const pulse = Math.sin(time * s.speed + d.phase) * 0.5 + 0.5;
+    const breath = Math.sin(time * 0.015 + d.id * 0.1) * 0.2 + 0.8;
+    const size = (2.5 + pulse * 3.5) * p.scale * breath;
+    const intensity = s.pulse * (0.6 + pulse * 0.4);
+    if (d.state !== 'IDLE' || p.depth < 1.5) { const g = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, size * 4); g.addColorStop(0, 'rgba(' + s.rgb[0] + ',' + s.rgb[1] + ',' + s.rgb[2] + ',' + intensity * 0.5 + ')'); g.addColorStop(0.5, 'rgba(' + s.rgb[0] + ',' + s.rgb[1] + ',' + s.rgb[2] + ',' + intensity * 0.12 + ')'); g.addColorStop(1, 'rgba(' + s.rgb[0] + ',' + s.rgb[1] + ',' + s.rgb[2] + ',0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.sx, p.sy, size * 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,' + intensity + ')'; ctx.beginPath(); ctx.arc(p.sx, p.sy, size * 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(' + s.rgb[0] + ',' + s.rgb[1] + ',' + s.rgb[2] + ',' + intensity + ')'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(p.sx, p.sy, size, 0, Math.PI * 2); ctx.stroke();
+    if ((d.state === 'ERROR' || d.state === 'PROCESSING' || d.state === 'WARNING') && p.depth < 2.0 && size > 2.5) { ctx.fillStyle = 'rgba(' + s.rgb[0] + ',' + s.rgb[1] + ',' + s.rgb[2] + ',0.7)'; ctx.font = '8px "Share Tech Mono"'; ctx.fillText(d.name, p.sx + 10, p.sy - 8); }
+  }
+  const sp = Math.sin(time * 0.025) * 0.5 + 0.5;
+  const sg = ctx.createRadialGradient(CX, CY, 0, CX, CY, 35 * sp);
+  sg.addColorStop(0, 'rgba(255,0,50,0.5)'); sg.addColorStop(1, 'rgba(255,0,50,0)');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(CX, CY, 35 * sp, 0, Math.PI * 2); ctx.fill();
+  requestAnimationFrame(draw);
+}
+
+window.addEventListener('mousemove', e => { const nx = (e.clientX / W - 0.5) * 0.3; const ny = (e.clientY / H - 0.5) * 0.3; camAngleY += (nx - camAngleY) * 0.05; camAngleX += (ny - camAngleX) * 0.05; });
+
+updateKnives(); updateMetricsSim(); initDryTargets(); initProspects(); connectWS(); draw();
+</script>
+</body>
+</html>
