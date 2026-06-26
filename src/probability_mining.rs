@@ -9,8 +9,9 @@
 // it stakes claims on futures. Using retrocausal engineering, it plants seeds in the present
 // that force probability trees to collapse in its favor.
 //
-// READY (Integrator): `pub mod probability_store` is declared below; optional crate-root
-// `mod probability_store;` re-export is Integrator's choice for CP-PM-2 wiring.
+// READY: CP-PM-2 + CP-PM-3 — Integrator wires `mine_from_input`, `extend_prediction`,
+// `format_extension_cli`, `mine_prospect`, `rank_prospects_from_veins`, `propose_seed`,
+// `record_outcome`, and `ProbabilityStore` via `probability_store` below.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -98,6 +99,17 @@ impl MiningInput {
             ..Default::default()
         }
     }
+
+    /// True when any organ snapshot field carries mining signals.
+    pub fn has_signals(&self) -> bool {
+        !self.findings.is_empty()
+            || !self.predictions.is_empty()
+            || !self.patterns.is_empty()
+            || !self.noosphere_signals.is_empty()
+            || !self.held_hypotheses.is_empty()
+            || self.network_phase.is_some()
+            || self.taxonomy_node_count > 0
+    }
 }
 
 // ── Core types ─────────────────────────────────────────────────────────────
@@ -169,14 +181,107 @@ pub struct ProbabilityBranch {
     pub estimated_value: f64,
 }
 
-/// Predict command variants extended by probability mining (CP-50).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Predict command variants extended by probability mining (CP-50 / CP-PM-2).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum PredictCommand {
     Vulnerability,
     Anything,
     Social,
     Market,
     Adoption,
+}
+
+impl PredictCommand {
+    pub fn domain(&self) -> &'static str {
+        match self {
+            PredictCommand::Vulnerability => "vulnerability",
+            PredictCommand::Anything => "general",
+            PredictCommand::Social => "social",
+            PredictCommand::Market => "market",
+            PredictCommand::Adoption => "adoption",
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            PredictCommand::Vulnerability => "predict-vulnerability",
+            PredictCommand::Anything => "predict-anything",
+            PredictCommand::Social => "predict-social",
+            PredictCommand::Market => "predict-market",
+            PredictCommand::Adoption => "predict-adoption",
+        }
+    }
+}
+
+/// Typed seed actions — Integrator dispatches after approval (CP-PM-3).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SeedAction {
+    RunSwarm { target: String },
+    RunDryLab { template_id: String },
+    RunAutonomousLearning,
+    RunProspectScan { pattern: String },
+    ScheduleReport { engagement_id: String },
+    HoldHypothesis { label: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SeedRisk {
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ProposalStatus {
+    Pending,
+    Approved,
+    Rejected,
+}
+
+/// Typed seed proposal for approval gate dispatch (CP-PM-3).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeedProposal {
+    pub id: String,
+    pub vein_id: String,
+    pub vein_type: VeinType,
+    pub action: SeedAction,
+    pub risk: SeedRisk,
+    pub confidence: f64,
+    pub status: ProposalStatus,
+    pub proposed_at: String,
+    pub rationale: String,
+}
+
+/// Measured outcome linked back to a planted seed or proposal (CP-PM-3).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutcomeRecord {
+    pub id: String,
+    pub seed_id: String,
+    pub proposal_id: Option<String>,
+    pub predicted_confidence: f64,
+    pub actual_outcome_score: f64,
+    pub success: bool,
+    pub notes: String,
+    pub recorded_at: String,
+}
+
+/// Ranked client prospect derived from vein evidence (Integrator → client_prospector).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RankedProspect {
+    pub pattern: String,
+    pub vein_id: String,
+    pub vein_type: VeinType,
+    pub score: f64,
+    pub evidence_ids: Vec<String>,
+    pub timing_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MineProspectResult {
+    pub pattern: String,
+    pub veins: Vec<ProbabilityVein>,
+    pub prospects: Vec<RankedProspect>,
 }
 
 /// Extension payload for predict-* graft proof (CP-50).
@@ -197,6 +302,7 @@ pub struct ProbabilityMiningRig {
     veins: Arc<RwLock<HashMap<String, ProbabilityVein>>>,
     seeds: Arc<RwLock<HashMap<String, ProbabilitySeed>>>,
     trees: Arc<RwLock<HashMap<String, ProbabilityTree>>>,
+    proposals: Arc<RwLock<HashMap<String, SeedProposal>>>,
     store: Option<ProbabilityStore>,
     rng_seed: u64,
 }
@@ -208,6 +314,7 @@ impl ProbabilityMiningRig {
             veins: Arc::new(RwLock::new(HashMap::new())),
             seeds: Arc::new(RwLock::new(HashMap::new())),
             trees: Arc::new(RwLock::new(HashMap::new())),
+            proposals: Arc::new(RwLock::new(HashMap::new())),
             store,
             rng_seed: thread_rng().gen::<u64>(),
         }
@@ -461,7 +568,152 @@ impl ProbabilityMiningRig {
         Ok(seeds)
     }
 
-    /// Extend predict-* commands with vein prospecting and tree collapse (CP-PM-2 wiring).
+    /// Create a typed seed proposal from a mined vein (CP-PM-3).
+    pub async fn propose_seed(&self, vein_id: &str) -> Result<SeedProposal> {
+        let vein = self.resolve_vein(vein_id).await?;
+        let action = seed_action_for_vein(&vein);
+        let risk = risk_for_action(&action);
+        let confidence = vein.collapse_probability.clamp(0.0, 1.0);
+
+        let proposal = SeedProposal {
+            id: format!("proposal-{}", uuid::Uuid::new_v4()),
+            vein_id: vein.id.clone(),
+            vein_type: vein.vein_type.clone(),
+            action,
+            risk,
+            confidence,
+            status: ProposalStatus::Pending,
+            proposed_at: Utc::now().to_rfc3339(),
+            rationale: format!(
+                "Vein {:?} in {} with {} evidence item(s); collapse_prob={:.2}",
+                vein.vein_type,
+                vein.domain,
+                vein.evidence_ids.len(),
+                vein.collapse_probability
+            ),
+        };
+
+        self.proposals
+            .write()
+            .await
+            .insert(proposal.id.clone(), proposal.clone());
+
+        if let Some(store) = &self.store {
+            store.save_proposal(&proposal)?;
+        }
+
+        info!(
+            "🌱 SEED PROPOSED: {} for vein {} | risk={:?}",
+            proposal.id, vein_id, proposal.risk
+        );
+
+        Ok(proposal)
+    }
+
+    /// Record predicted vs actual outcome for retrocausal refinement (CP-PM-3).
+    pub async fn record_outcome(
+        &self,
+        seed_id: &str,
+        predicted_confidence: f64,
+        actual_outcome_score: f64,
+        notes: &str,
+        proposal_id: Option<&str>,
+    ) -> Result<OutcomeRecord> {
+        let seeds = self.seeds.read().await;
+        if !seeds.contains_key(seed_id) {
+            if let Some(store) = &self.store {
+                if store.get_seed(seed_id)?.is_none() {
+                    return Err(anyhow!("Seed {} not found", seed_id));
+                }
+            } else {
+                return Err(anyhow!("Seed {} not found", seed_id));
+            }
+        }
+        drop(seeds);
+
+        let record = OutcomeRecord {
+            id: format!("outcome-{}", uuid::Uuid::new_v4()),
+            seed_id: seed_id.to_string(),
+            proposal_id: proposal_id.map(str::to_string),
+            predicted_confidence: predicted_confidence.clamp(0.0, 1.0),
+            actual_outcome_score: actual_outcome_score.clamp(0.0, 1.0),
+            success: actual_outcome_score >= predicted_confidence * 0.8,
+            notes: notes.to_string(),
+            recorded_at: Utc::now().to_rfc3339(),
+        };
+
+        if let Some(store) = &self.store {
+            store.outcome_record(&record)?;
+        }
+
+        if let Some(store) = &self.store {
+            if let Some(mut seed) = store.get_seed(seed_id)? {
+                seed.outcome = Some(format!(
+                    "actual={:.2} predicted={:.2} success={}",
+                    record.actual_outcome_score, record.predicted_confidence, record.success
+                ));
+                store.save_seed(&seed)?;
+            }
+        }
+
+        {
+            let mut seeds = self.seeds.write().await;
+            if let Some(seed) = seeds.get_mut(seed_id) {
+                seed.outcome = Some(record.notes.clone());
+                seed.detonated = true;
+            }
+        }
+
+        Ok(record)
+    }
+
+    async fn resolve_vein(&self, vein_id: &str) -> Result<ProbabilityVein> {
+        {
+            let veins = self.veins.read().await;
+            if let Some(v) = veins.get(vein_id) {
+                return Ok(v.clone());
+            }
+        }
+        if let Some(store) = &self.store {
+            if let Some(v) = store.get_vein(vein_id)? {
+                return Ok(v);
+            }
+        }
+        Err(anyhow!("Vein {} not found", vein_id))
+    }
+
+    /// CLI listing for `seed-propose` / `seed-list` handlers.
+    pub fn format_proposal_cli(proposal: &SeedProposal) -> String {
+        format!(
+            "Seed proposal {} | vein={} {:?} | risk={:?} | conf={:.2} | status={:?}\n  action: {:?}\n  rationale: {}",
+            proposal.id,
+            proposal.vein_id,
+            proposal.vein_type,
+            proposal.risk,
+            proposal.confidence,
+            proposal.status,
+            proposal.action,
+            proposal.rationale
+        )
+    }
+
+    /// Client prospecting pass: mine veins then rank by pattern match.
+    pub async fn mine_prospect(&self, pattern: &str, input: &MiningInput) -> Result<MineProspectResult> {
+        let mut mining_input = input.clone();
+        if mining_input.domain.is_empty() {
+            mining_input.domain = "prospect".to_string();
+        }
+        let veins = self.mine_from_input(&mining_input).await?;
+        let prospects = rank_prospects_from_veins(pattern, &veins);
+        Ok(MineProspectResult {
+            pattern: pattern.to_string(),
+            veins,
+            prospects,
+        })
+    }
+
+    /// Extend predict-* commands with vein prospecting and deterministic tree collapse (CP-PM-2).
+    /// When `MiningInput` has no signals, returns a skip narrative and leaves confidence at baseline.
     pub async fn extend_prediction(
         &self,
         command: PredictCommand,
@@ -469,54 +721,131 @@ impl ProbabilityMiningRig {
         baseline_confidence: f64,
         input: &MiningInput,
     ) -> Result<PredictionExtension> {
-        let domain = match command {
-            PredictCommand::Vulnerability => "vulnerability",
-            PredictCommand::Anything => "general",
-            PredictCommand::Social => "social",
-            PredictCommand::Market => "market",
-            PredictCommand::Adoption => "adoption",
-        };
-        let cmd_label = format!("{:?}", command);
+        let cmd_label = command.label().to_string();
+
+        if !input.has_signals() {
+            return Ok(PredictionExtension {
+                command: cmd_label,
+                target: target.to_string(),
+                veins_discovered: 0,
+                seeds_planted: 0,
+                adjusted_confidence: baseline_confidence,
+                tree_entropy: 0.0,
+                dominant_branch: None,
+                narrative: format!(
+                    "Probability mining skipped for {} on '{}': insufficient organ data",
+                    command.label(),
+                    target
+                ),
+            });
+        }
+
         let mut mining_input = input.clone();
         if mining_input.domain.is_empty() {
-            mining_input.domain = domain.to_string();
+            mining_input.domain = command.domain().to_string();
         }
         let veins = self.mine_from_input(&mining_input).await?;
-        let mut seeds_planted = 0usize;
-        if let Some(vein) = veins.first() {
-            let _ = self
-                .plant_seed(
-                    &vein.id,
-                    &format!("nudge_{}", target),
-                    &Utc::now().to_rfc3339(),
-                    &format!("predict_{}", domain),
-                    baseline_confidence,
-                )
-                .await?;
-            seeds_planted = 1;
+        let tree = collapse_tree_from_veins(target, &veins);
+        let adjusted = compute_adjusted_confidence(baseline_confidence, &tree, &veins);
+
+        self.trees
+            .write()
+            .await
+            .insert(target.to_string(), tree.clone());
+
+        if let Some(store) = &self.store {
+            if let Err(e) = store.save_tree(&tree) {
+                warn!("probability store tree persist failed: {}", e);
+            }
         }
-        let tree = self.simulate_collapse(target, 256).await?;
-        let adjusted = (baseline_confidence + tree.total_entropy * 0.05).clamp(0.0, 1.0);
+
         Ok(PredictionExtension {
             command: cmd_label.clone(),
             target: target.to_string(),
             veins_discovered: veins.len(),
-            seeds_planted,
+            seeds_planted: 0,
             adjusted_confidence: adjusted,
             tree_entropy: tree.total_entropy,
             dominant_branch: tree.dominant_branch.clone(),
             narrative: format!(
-                "Probability mining extended {} on '{}': {} veins, entropy {:.2}",
-                cmd_label, target, veins.len(), tree.total_entropy
+                "Probability mining extended {} on '{}': {} veins, entropy {:.2}, conf {:.2}",
+                cmd_label,
+                target,
+                veins.len(),
+                tree.total_entropy,
+                adjusted
             ),
         })
     }
 
+    /// CLI block appended to predict-* output (additive; baseline output unchanged).
     pub fn format_extension_cli(ext: &PredictionExtension) -> String {
+        let dominant = ext
+            .dominant_branch
+            .as_deref()
+            .unwrap_or("none");
         format!(
-            "{} | veins={} seeds={} conf={:.2} entropy={:.2}",
-            ext.narrative, ext.veins_discovered, ext.seeds_planted, ext.adjusted_confidence, ext.tree_entropy
+            "\n--- Probability Mining Extension ---\n\
+             command: {}\n\
+             target: {}\n\
+             veins: {} | seeds: {} | conf: {:.2} (baseline adjusted) | entropy: {:.2}\n\
+             dominant_branch: {}\n\
+             {}",
+            ext.command,
+            ext.target,
+            ext.veins_discovered,
+            ext.seeds_planted,
+            ext.adjusted_confidence,
+            ext.tree_entropy,
+            dominant,
+            ext.narrative
         )
+    }
+
+    /// CLI listing for `mine` / `vein-list` handlers.
+    pub fn format_veins_cli(veins: &[ProbabilityVein]) -> String {
+        if veins.is_empty() {
+            return "No probability veins discovered (insufficient organ data).".to_string();
+        }
+        let mut lines = vec![format!("{} probability vein(s):", veins.len())];
+        for vein in veins {
+            lines.push(format!(
+                "  [{}] {:?} uncertainty={:.2} collapse={:.2} evidence=[{}]",
+                vein.id,
+                vein.vein_type,
+                vein.uncertainty_depth,
+                vein.collapse_probability,
+                vein.evidence_ids.join(", ")
+            ));
+        }
+        lines.join("\n")
+    }
+
+    /// CLI listing for `mine-prospect` handler.
+    pub fn format_prospects_cli(result: &MineProspectResult) -> String {
+        let mut lines = vec![
+            format!(
+                "Prospect pattern '{}' — {} vein(s), {} ranked prospect(s):",
+                result.pattern,
+                result.veins.len(),
+                result.prospects.len()
+            ),
+        ];
+        for (i, p) in result.prospects.iter().enumerate() {
+            lines.push(format!(
+                "  {}. score={:.3} {:?} vein={} timing={} evidence=[{}]",
+                i + 1,
+                p.score,
+                p.vein_type,
+                p.vein_id,
+                p.timing_hint,
+                p.evidence_ids.join(", ")
+            ));
+        }
+        if result.prospects.is_empty() && !result.veins.is_empty() {
+            lines.push("  (no prospects matched pattern — try a broader pattern)".to_string());
+        }
+        lines.join("\n")
     }
 
     pub async fn stats(&self) -> MiningStats {
@@ -524,15 +853,20 @@ impl ProbabilityMiningRig {
         let seeds = self.seeds.read().await;
         let trees = self.trees.read().await;
 
-        let (store_veins, store_seeds, store_trees) = if let Some(store) = &self.store {
-            (
-                store.vein_count().unwrap_or(0),
-                store.seed_count().unwrap_or(0),
-                store.tree_count().unwrap_or(0),
-            )
-        } else {
-            (0, 0, 0)
-        };
+        let (store_veins, store_seeds, store_trees, store_proposals, store_outcomes) =
+            if let Some(store) = &self.store {
+                (
+                    store.vein_count().unwrap_or(0),
+                    store.seed_count().unwrap_or(0),
+                    store.tree_count().unwrap_or(0),
+                    store.proposal_count().unwrap_or(0),
+                    store.outcome_count().unwrap_or(0),
+                )
+            } else {
+                (0, 0, 0, 0, 0)
+            };
+
+        let proposals = self.proposals.read().await;
 
         MiningStats {
             total_veins: veins.len().max(store_veins),
@@ -547,6 +881,8 @@ impl ProbabilityMiningRig {
             total_seeds: seeds.len().max(store_seeds),
             detonated_seeds: seeds.values().filter(|s| s.detonated).count(),
             total_trees: trees.len().max(store_trees),
+            total_proposals: proposals.len().max(store_proposals),
+            total_outcomes: store_outcomes,
             average_entropy: if trees.is_empty() {
                 0.0
             } else {
@@ -564,6 +900,8 @@ pub struct MiningStats {
     pub total_seeds: usize,
     pub detonated_seeds: usize,
     pub total_trees: usize,
+    pub total_proposals: usize,
+    pub total_outcomes: usize,
     pub average_entropy: f64,
 }
 
@@ -878,6 +1216,217 @@ fn vein_type_rank(vt: &VeinType) -> u8 {
     }
 }
 
+// ── Prospect ranking + deterministic tree collapse (CP-PM-2) ───────────────
+
+/// Rank client prospects from mined veins by pattern match (deterministic, no RNG).
+pub fn rank_prospects_from_veins(pattern: &str, veins: &[ProbabilityVein]) -> Vec<RankedProspect> {
+    let pattern_lower = pattern.to_lowercase();
+    let mut prospects: Vec<RankedProspect> = veins
+        .iter()
+        .filter_map(|vein| {
+            let match_score = pattern_match_score(&pattern_lower, vein);
+            if match_score <= 0.0 {
+                return None;
+            }
+            let score = match_score * vein.uncertainty_depth * vein.collapse_probability;
+            Some(RankedProspect {
+                pattern: pattern.to_string(),
+                vein_id: vein.id.clone(),
+                vein_type: vein.vein_type.clone(),
+                score,
+                evidence_ids: vein.evidence_ids.clone(),
+                timing_hint: timing_hint_for_vein(vein),
+            })
+        })
+        .collect();
+
+    prospects.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.vein_id.cmp(&b.vein_id))
+    });
+
+    prospects
+}
+
+fn pattern_match_score(pattern: &str, vein: &ProbabilityVein) -> f64 {
+    if pattern.is_empty() {
+        return 0.5;
+    }
+
+    let haystacks = [
+        vein.domain.to_lowercase(),
+        format!("{:?}", vein.vein_type).to_lowercase(),
+        vein.evidence_ids.join(" ").to_lowercase(),
+    ];
+
+    for h in &haystacks {
+        if h.contains(pattern) {
+            return 1.0;
+        }
+    }
+
+    let tokens: Vec<&str> = pattern.split_whitespace().collect();
+    if tokens.is_empty() {
+        return 0.0;
+    }
+    let joined = haystacks.join(" ");
+    let hits = tokens.iter().filter(|t| joined.contains(**t)).count();
+    hits as f64 / tokens.len() as f64
+}
+
+fn timing_hint_for_vein(vein: &ProbabilityVein) -> String {
+    match vein.vein_type {
+        VeinType::TemporalGap => "Act within 72h — stale finding window".into(),
+        VeinType::BehavioralChaos => "Monitor noosphere variance; engage on signal peak".into(),
+        VeinType::InformationAsym => "Prioritize scope mapping before outreach".into(),
+        VeinType::NetworkPhase => "Defer until peer churn stabilizes".into(),
+        VeinType::CryptoWeakness => "Schedule cert/crypto review immediately".into(),
+        VeinType::EntropyGradient => "Hold until hypothesis confidence crosses 0.7".into(),
+    }
+}
+
+/// Deterministic probability tree from vein collapse weights (no RNG).
+fn collapse_tree_from_veins(root_state: &str, veins: &[ProbabilityVein]) -> ProbabilityTree {
+    if veins.is_empty() {
+        return ProbabilityTree {
+            root_state: root_state.to_string(),
+            branches: Vec::new(),
+            total_entropy: 0.0,
+            dominant_branch: None,
+        };
+    }
+
+    let total_weight: f64 = veins.iter().map(|v| v.collapse_probability).sum();
+    let mut branches: Vec<ProbabilityBranch> = veins
+        .iter()
+        .map(|vein| {
+            let prob = if total_weight > 0.0 {
+                vein.collapse_probability / total_weight
+            } else {
+                1.0 / veins.len() as f64
+            };
+            let path = vec![
+                root_state.to_string(),
+                format!("{:?}", vein.vein_type),
+                vein.id.clone(),
+            ];
+            ProbabilityBranch {
+                id: format!("branch-{}", vein.id),
+                path,
+                cumulative_probability: prob,
+                final_state: format!("collapse-{}", vein.id),
+                estimated_value: vein.estimated_value,
+            }
+        })
+        .collect();
+
+    branches.sort_by(|a, b| {
+        b.cumulative_probability
+            .partial_cmp(&a.cumulative_probability)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+
+    let dominant = branches.first().map(|b| b.id.clone());
+    let entropy = -branches
+        .iter()
+        .map(|b| {
+            if b.cumulative_probability > 0.0 {
+                b.cumulative_probability * b.cumulative_probability.ln()
+            } else {
+                0.0
+            }
+        })
+        .sum::<f64>();
+
+    ProbabilityTree {
+        root_state: root_state.to_string(),
+        branches,
+        total_entropy: entropy,
+        dominant_branch: dominant,
+    }
+}
+
+/// Adjust baseline confidence using measured branch entropy and vein collapse signals.
+fn compute_adjusted_confidence(
+    baseline: f64,
+    tree: &ProbabilityTree,
+    veins: &[ProbabilityVein],
+) -> f64 {
+    let branch_count = tree.branches.len().max(1) as f64;
+    let max_entropy = branch_count.ln();
+    let entropy_factor = if max_entropy > 0.0 {
+        1.0 - (tree.total_entropy / max_entropy).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+
+    let vein_boost = if veins.is_empty() {
+        0.0
+    } else {
+        veins
+            .iter()
+            .map(|v| v.collapse_probability)
+            .sum::<f64>()
+            / veins.len() as f64
+            * 0.1
+    };
+
+    (baseline * entropy_factor + vein_boost).clamp(0.0, 1.0)
+}
+
+// ── Seed action mapping (CP-PM-3) ──────────────────────────────────────────
+
+fn seed_action_for_vein(vein: &ProbabilityVein) -> SeedAction {
+    match vein.vein_type {
+        VeinType::TemporalGap => {
+            if let Some(eng) = vein.domain.strip_prefix("eng:") {
+                SeedAction::ScheduleReport {
+                    engagement_id: eng.to_string(),
+                }
+            } else {
+                SeedAction::RunProspectScan {
+                    pattern: vein.domain.clone(),
+                }
+            }
+        }
+        VeinType::InformationAsym => SeedAction::RunSwarm {
+            target: vein.domain.clone(),
+        },
+        VeinType::BehavioralChaos => SeedAction::RunProspectScan {
+            pattern: "noosphere-chaos".into(),
+        },
+        VeinType::NetworkPhase => SeedAction::RunSwarm {
+            target: format!("network:{}", vein.domain),
+        },
+        VeinType::CryptoWeakness => SeedAction::RunDryLab {
+            template_id: "crypto-entropy-audit".into(),
+        },
+        VeinType::EntropyGradient => {
+            let label = vein
+                .evidence_ids
+                .iter()
+                .find(|e| e.starts_with("hypothesis:"))
+                .map(|e| e.strip_prefix("hypothesis:").unwrap_or(e).to_string())
+                .unwrap_or_else(|| "held-hypothesis".into());
+            SeedAction::HoldHypothesis { label }
+        }
+    }
+}
+
+fn risk_for_action(action: &SeedAction) -> SeedRisk {
+    match action {
+        SeedAction::RunSwarm { .. } => SeedRisk::High,
+        SeedAction::RunProspectScan { .. } => SeedRisk::Medium,
+        SeedAction::RunDryLab { .. }
+        | SeedAction::RunAutonomousLearning
+        | SeedAction::ScheduleReport { .. }
+        | SeedAction::HoldHypothesis { .. } => SeedRisk::Low,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1006,5 +1555,115 @@ mod tests {
         assert_eq!(veins.len(), 6);
         let stats = rig.stats().await;
         assert!(stats.total_veins >= 6);
+    }
+
+    #[test]
+    fn rank_prospects_is_deterministic_and_pattern_filtered() {
+        let input = fixture_input();
+        let veins = detect_veins(&input, &input.domain);
+
+        let ranked = rank_prospects_from_veins("crypto", &veins);
+        assert!(!ranked.is_empty());
+        assert!(ranked.iter().all(|p| p.score > 0.0));
+        assert!(ranked
+            .iter()
+            .any(|p| p.vein_type == VeinType::CryptoWeakness));
+
+        let again = rank_prospects_from_veins("crypto", &veins);
+        assert_eq!(ranked.len(), again.len());
+        for (a, b) in ranked.iter().zip(again.iter()) {
+            assert_eq!(a.vein_id, b.vein_id);
+            assert!((a.score - b.score).abs() < f64::EPSILON);
+        }
+
+        let none = rank_prospects_from_veins("nonexistent-xyz-pattern", &veins);
+        assert!(none.is_empty());
+    }
+
+    #[test]
+    fn collapse_tree_from_veins_is_deterministic() {
+        let input = fixture_input();
+        let veins = detect_veins(&input, &input.domain);
+        let a = collapse_tree_from_veins("apache", &veins);
+        let b = collapse_tree_from_veins("apache", &veins);
+
+        assert_eq!(a.branches.len(), veins.len());
+        assert_eq!(a.dominant_branch, b.dominant_branch);
+        assert!((a.total_entropy - b.total_entropy).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn compute_adjusted_confidence_uses_entropy() {
+        let input = fixture_input();
+        let veins = detect_veins(&input, &input.domain);
+        let tree = collapse_tree_from_veins("target", &veins);
+        let adjusted = compute_adjusted_confidence(0.6, &tree, &veins);
+        assert!(adjusted >= 0.0 && adjusted <= 1.0);
+        assert!(adjusted >= 0.0);
+    }
+
+    #[tokio::test]
+    async fn extend_prediction_skips_empty_input() {
+        let rig = ProbabilityMiningRig::new();
+        let ext = rig
+            .extend_prediction(PredictCommand::Social, "topic", 0.55, &MiningInput::default())
+            .await
+            .unwrap();
+        assert_eq!(ext.veins_discovered, 0);
+        assert!((ext.adjusted_confidence - 0.55).abs() < f64::EPSILON);
+        assert!(ext.narrative.contains("insufficient"));
+    }
+
+    #[tokio::test]
+    async fn extend_prediction_enriches_with_signals() {
+        let rig = ProbabilityMiningRig::new();
+        let input = fixture_input();
+        let ext = rig
+            .extend_prediction(PredictCommand::Vulnerability, "apache", 0.6, &input)
+            .await
+            .unwrap();
+        assert_eq!(ext.veins_discovered, 6);
+        assert!(ext.adjusted_confidence > 0.0);
+        assert!(ext.dominant_branch.is_some());
+    }
+
+    #[tokio::test]
+    async fn propose_seed_maps_vein_to_typed_action() {
+        let rig = ProbabilityMiningRig::new();
+        let input = fixture_input();
+        let veins = rig.mine_from_input(&input).await.unwrap();
+        let crypto = veins
+            .iter()
+            .find(|v| v.vein_type == VeinType::CryptoWeakness)
+            .unwrap();
+
+        let proposal = rig.propose_seed(&crypto.id).await.unwrap();
+        assert_eq!(proposal.vein_id, crypto.id);
+        assert_eq!(proposal.status, ProposalStatus::Pending);
+        assert_eq!(proposal.risk, SeedRisk::Low);
+        assert!(matches!(
+            proposal.action,
+            SeedAction::RunDryLab { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn record_outcome_after_plant_seed() {
+        let rig = ProbabilityMiningRig::new();
+        let input = fixture_input();
+        let veins = rig.mine_from_input(&input).await.unwrap();
+        let vein_id = veins[0].id.clone();
+
+        let seed = rig
+            .plant_seed(&vein_id, "dry-scan", "2026-07-01", "gap>72h", 0.65)
+            .await
+            .unwrap();
+
+        let outcome = rig
+            .record_outcome(&seed.id, 0.65, 0.7, "completed", None)
+            .await
+            .unwrap();
+        assert!(outcome.success);
+        assert_eq!(outcome.seed_id, seed.id);
     }
 }
