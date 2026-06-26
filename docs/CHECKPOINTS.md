@@ -1,6 +1,6 @@
 # BIOTEKENGINE Integration Checkpoints
 
-Build verified: `cargo build` succeeded at CP-55 baseline; tag `checkpoint-cp55-full-vision-complete`. **Phase PM active** — CP-PM-1→5 on-disk progress documented in `docs/PROBABILITY_MINING.md`; matrix rows stay **PENDING** until Integrator applies tags `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete`.
+Build verified: `cargo build` succeeded at CP-55 baseline; tag `checkpoint-cp55-full-vision-complete`. **Phase PM COMPLETE** — CP-PM-1→5 **DONE**; tags `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete` applied. Reference: `docs/PROBABILITY_MINING.md`.
 
 Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 
@@ -70,11 +70,11 @@ Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 | CP-53 | Report Tier | DONE | `ServiceTier` T1–T4 templates in `report_generator.rs` + scribe |
 | CP-54 | POS Depth | DONE | `pos_audit::run_full_audit` → engagement pack POS section via scribe |
 | CP-55 | Full Vision | DONE | All criteria verified; tag `checkpoint-cp55-full-vision-complete`; e2e exit 0 |
-| CP-PM-1 | Factual Core | PENDING | On-disk: `probability_store.rs` + sled at `.biotekengine/probability/registry.sled`; `MiningInput` refs; deterministic `detect_veins` (no RNG in prospect path); `cargo test probability` — tag `checkpoint-cp-pm1-factual-core` not yet applied |
-| CP-PM-2 | Mine Wire | PENDING | On-disk: `MineProbability`/`MineProspect`/`ProbabilityStats`; CLI `mine`, `mine-prospect`, `probability-stats`; `build_mining_input`; predict-* via `extend_prediction`; cortex/noosphere series (no `synthetic_series`) — tag `checkpoint-cp-pm2-mine-wire` not yet applied |
-| CP-PM-3 | Seed Gate | PENDING | On-disk: `propose_seed`, `SeedProposal`, `SeedAction`, `record_outcome`; `ProbabilityStore` `proposal:`/`outcome:` sled keys — pending: approval gate dispatch, `seed-propose`/`seed-list`/`vein-list` CLI, scheduler `ProspectScan` → biomind handler, `seed_proposed`/`seed_approved` WS — tag `checkpoint-cp-pm3-seed-gate` not yet applied |
-| CP-PM-4 | GUI Probability | PENDING | On-disk: PROBABILITY nav tab; `probability_vein` WS on mine — pending: `seed_proposed`, `seed_approved`, `tree_collapsed` WS — tag `checkpoint-cp-pm4-gui-probability` not yet applied |
-| CP-PM-5 | Probability Complete | PENDING | On-disk: Probability Outlook in `report_generator.rs`; `scripts/smoke/future.sh` in e2e — pending: green probability smoke + tag; DocPolisher marks CP-PM-1→5 DONE when all tags land — tag `checkpoint-cp-pm5-probability-complete` not yet applied |
+| CP-PM-1 | Factual Core | DONE | `probability_store.rs` + sled at `.biotekengine/probability/registry.sled`; `MiningInput` refs; deterministic `detect_veins` (no RNG in prospect path); `cargo test probability`; tag `checkpoint-cp-pm1-factual-core` |
+| CP-PM-2 | Mine Wire | DONE | `MineProbability`/`MineProspect`/`ProbabilityStats`; CLI `mine`, `mine-prospect`, `probability-stats`; `build_mining_input`; predict-* via `extend_prediction`; cortex/noosphere series (no `synthetic_series`); tag `checkpoint-cp-pm2-mine-wire` |
+| CP-PM-3 | Seed Gate | DONE | `propose_seed`, `SeedProposal`, `SeedAction`, `record_outcome`; approval gate dispatch; `seed-propose`/`seed-list`/`vein-list` CLI; scheduler `ProspectScan` → biomind handler; `seed_proposed`/`seed_approved` WS; tag `checkpoint-cp-pm3-seed-gate` |
+| CP-PM-4 | GUI Probability | DONE | PROBABILITY nav tab; `probability_vein`, `seed_proposed`, `seed_approved`, `tree_collapsed` WS; tag `checkpoint-cp-pm4-gui-probability` |
+| CP-PM-5 | Probability Complete | DONE | Probability Outlook in `report_generator.rs`; `scripts/smoke/future.sh` in e2e; tag `checkpoint-cp-pm5-probability-complete` |
 
 ---
 
@@ -147,11 +147,11 @@ cp52-learn-loop
 cp53-report-tier
 cp54-pos-depth
 checkpoint-cp55-full-vision-complete
-# checkpoint-cp-pm1-factual-core       # on-disk READY — Integrator tag pending
-# checkpoint-cp-pm2-mine-wire          # on-disk partial — Integrator tag pending
-# checkpoint-cp-pm3-seed-gate          # API on-disk — approval/scheduler pending
-# checkpoint-cp-pm4-gui-probability    # tab + partial WS — Integrator tag pending
-# checkpoint-cp-pm5-probability-complete # outlook + e2e hook — tag + DocPolisher DONE pending
+checkpoint-cp-pm1-factual-core
+checkpoint-cp-pm2-mine-wire
+checkpoint-cp-pm3-seed-gate
+checkpoint-cp-pm4-gui-probability
+checkpoint-cp-pm5-probability-complete
 ```
 
 ---
@@ -172,7 +172,7 @@ checkpoint-cp55-full-vision-complete
 
 ```bash
 export TMPDIR=$PWD/.tmp CARGO_TARGET_DIR=$PWD/target
-./scripts/e2e.sh                            # full smoke (CP-55 baseline; PM phase adds probability smoke at CP-PM-5)
+./scripts/e2e.sh                            # full smoke incl. probability smoke (CP-PM-5)
 # or manually:
 cargo build --release
 ./target/release/biotekengine init ./config/scope.txt   # authorized scope file
@@ -186,19 +186,11 @@ Config must match `docs/e2e-config.example.toml` before CLI commands succeed.
 
 ---
 
-## Next Pass (Phase PM — CP-PM-1 → CP-PM-5)
+## Phase PM — COMPLETE (CP-PM-1 → CP-PM-5)
 
-CP-29→CP-55 complete; tag `checkpoint-cp55-full-vision-complete` applied.
+CP-29→CP-55 and CP-PM-1→5 complete. Tags `checkpoint-cp55-full-vision-complete` and `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete` applied. Wave schedule archived in `docs/BUILD_ROLES.md`. Deferred backlog: CP-D1→D5 in `docs/OMEGA_AUDIT.md`.
 
-1. **CP-PM-1 Factual Core** — on-disk READY (`probability_store.rs`, deterministic detectors, unit tests); Integrator tags `checkpoint-cp-pm1-factual-core`
-2. **CP-PM-2 Mine Wire** — on-disk partial (CLI + predict bridge); Integrator tags `checkpoint-cp-pm2-mine-wire`
-3. **CP-PM-3 Seed Gate** — API on-disk; approval gate + scheduler + `seed-propose` CLI pending; tag `checkpoint-cp-pm3-seed-gate`
-4. **CP-PM-4 GUI Probability** — tab on-disk; `seed_*`/`tree_collapsed` WS pending; tag `checkpoint-cp-pm4-gui-probability`
-5. **CP-PM-5 Probability Complete** — outlook + e2e hook on-disk; green smoke + tags; DocPolisher marks CP-PM-1→5 **DONE** when all five tags exist
-
-Wave schedule: see `docs/BUILD_ROLES.md` (Phase PM). Deferred backlog: CP-D1→D5 in `docs/OMEGA_AUDIT.md`.
-
-### Phase PM — Probability mining (CP-PM-1 → CP-PM-5)
+### Phase PM — Probability mining (reference)
 
 | CP | Role | Verify |
 |----|------|--------|

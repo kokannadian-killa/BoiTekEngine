@@ -105,42 +105,41 @@ flowchart LR
 
 ---
 
-## Currently assigned (Phase PM — CP-PM-1 → CP-PM-5)
+## Currently assigned (Phase PM — COMPLETE)
 
 | Role | Agent | Owns (write) | CP | Status |
 |------|-------|--------------|-----|--------|
-| **ProbabilityArchitect** | (delivered) | `probability_mining.rs`, `probability_store.rs` | CP-PM-1 Factual Core | **READY** — awaiting Integrator tag `checkpoint-cp-pm1-factual-core` |
-| **Integrator** | (active) | Hotspots, git commits/tags | CP-PM-2→3 Mine Wire + Seed Gate | **ACTIVE** — PM-2 CLI/predict bridge on-disk; PM-3 seed gate + tags pending |
-| **DocPolisher** | (active) | `docs/*` | CP-PM docs matrix | **ACTIVE** — `PROBABILITY_MINING.md` aligned; marks CP-PM-1→5 DONE when tags land |
-| **GUIPolisher** | (delivered) | `gui/biotekengine.html` | CP-PM-4 PROBABILITY tab | **ON-DISK** — tab + handlers; `seed_*`/`tree_collapsed` WS pending Integrator |
-| **ReportBuilder** | (delivered) | `report_generator.rs`, `swarm/scribe.rs` | CP-PM-5 Probability Outlook | **ON-DISK** — outlook section + scribe payload; e2e green + tag pending |
-| **Tester** | (active) | `scripts/e2e.sh`, `scripts/smoke/*` | CP-PM-5 e2e smoke | **ACTIVE** — `future.sh` wired; auto-skips until build green |
-| **BusinessForge** | (optional) | `client_prospector.rs` | CP-PM-3 prospect enrichment | PARALLEL (optional) |
+| **ProbabilityArchitect** | (delivered) | `probability_mining.rs`, `probability_store.rs` | CP-PM-1 Factual Core | **DONE** — tag `checkpoint-cp-pm1-factual-core` |
+| **Integrator** | (delivered) | Hotspots, git commits/tags | CP-PM-2→3 Mine Wire + Seed Gate | **DONE** — tags `checkpoint-cp-pm2-mine-wire`, `checkpoint-cp-pm3-seed-gate` |
+| **DocPolisher** | (delivered) | `docs/*` | CP-PM docs matrix | **DONE** — CP-PM-1→5 marked DONE in `CHECKPOINTS.md` |
+| **GUIPolisher** | (delivered) | `gui/biotekengine.html` | CP-PM-4 PROBABILITY tab | **DONE** — tag `checkpoint-cp-pm4-gui-probability` |
+| **ReportBuilder** | (delivered) | `report_generator.rs`, `swarm/scribe.rs` | CP-PM-5 Probability Outlook | **DONE** — outlook + scribe payload; tag `checkpoint-cp-pm5-probability-complete` |
+| **Tester** | (delivered) | `scripts/e2e.sh`, `scripts/smoke/*` | CP-PM-5 e2e smoke | **DONE** — `future.sh` in e2e |
+| **BusinessForge** | (optional) | `client_prospector.rs` | CP-PM-3 prospect enrichment | DONE (optional) |
 
-### Wave PM-1 (ProbabilityArchitect — READY)
+### Wave PM-1 (ProbabilityArchitect — DONE)
 
 ```
 ProbabilityArchitect ──► probability_store.rs + deterministic detectors + unit tests ✓
                        ──► READY: probability_mining.rs + READY: probability_store.rs
-Integrator           ──► tag checkpoint-cp-pm1-factual-core (pending)
+Integrator           ──► tag checkpoint-cp-pm1-factual-core ✓
 DocPolisher          ──► PROBABILITY_MINING.md + CHECKPOINTS evidence ✓
 ```
 
-### Wave PM-2 (Integrator — on-disk, tag pending)
+### Wave PM-2 (Integrator — DONE)
 
 ```
 Integrator           ──► MineProbability, mine-prospect CLI, extend_prediction on predict-* ✓
-                       ──► synthetic_series removed; tag checkpoint-cp-pm2-mine-wire (pending)
-ProbabilityArchitect ──► (read-only) support API fixes only if Integrator reports gaps
-DocPolisher          ──► mark CP-PM-1/2 DONE when tags land
+                       ──► synthetic_series removed; tag checkpoint-cp-pm2-mine-wire ✓
+DocPolisher          ──► CP-PM-1/2 DONE in CHECKPOINTS.md ✓
 ```
 
-### Wave PM-3 → PM-5 (serial gates)
+### Wave PM-3 → PM-5 (DONE)
 
 ```
-PM-3  Integrator + BusinessForge (optional) ──► SeedProposal → approval → scheduler (API ✓, wiring pending)
-PM-4  GUIPolisher + Integrator WS           ──► PROBABILITY tab ✓; seed/tree WS pending
-PM-5  ReportBuilder + Tester + DocPolisher  ──► Probability Outlook ✓; e2e smoke + tags; CP-PM-1→5 DONE when all tags exist
+PM-3  Integrator + BusinessForge (optional) ──► SeedProposal → approval → scheduler ✓
+PM-4  GUIPolisher + Integrator WS           ──► PROBABILITY tab + seed/tree WS ✓
+PM-5  ReportBuilder + Tester + DocPolisher  ──► Probability Outlook + e2e smoke + tags ✓
 ```
 
 ```mermaid
@@ -170,4 +169,4 @@ flowchart LR
 | **B** Business tier | CP-53→55 | ReportBuilder, BusinessForge, Integrator, Tester, DocPolisher |
 | **PM** Probability mining | CP-PM-1→5 | ProbabilityArchitect, Integrator, GUIPolisher, ReportBuilder, Tester, DocPolisher |
 
-**Phase PM status:** ACTIVE (on-disk progress across CP-PM-1→5). Becomes **COMPLETE** only when all five `checkpoint-cp-pm*` tags exist and DocPolisher marks CP-PM-1→5 **DONE** in `CHECKPOINTS.md`.
+**Phase PM status:** **COMPLETE** — all five `checkpoint-cp-pm*` tags applied; CP-PM-1→5 **DONE** in `docs/CHECKPOINTS.md`.

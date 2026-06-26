@@ -1,7 +1,7 @@
 # Probability Mining — Reference
 
 **Owner:** ProbabilityArchitect (module) · Integrator (wiring) · DocPolisher (this doc)  
-**Status:** Phase PM active — CP-PM-1→5 remain **PENDING** until Integrator applies tags `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete`  
+**Status:** Phase PM **COMPLETE** — CP-PM-1→5 **DONE**; tags `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete` applied  
 **Persistence:** `.biotekengine/probability/registry.sled` (veins, seeds, trees, proposals, outcomes)
 
 ---
@@ -33,17 +33,15 @@ Integrator builds a read-only `MiningInput` snapshot from live organs before eac
 
 ---
 
-## On-disk progress (pre-tag)
+## Delivered (CP-PM-1 → CP-PM-5)
 
-| Layer | Delivered | Pending Integrator tag |
-|-------|-----------|------------------------|
+| Layer | Delivered | Tag |
+|-------|-----------|-----|
 | **CP-PM-1** Factual core | `probability_mining.rs` deterministic `detect_veins`, `MiningInput` refs, `probability_store.rs` (veins/seeds/trees), unit tests (`cargo test probability`) | `checkpoint-cp-pm1-factual-core` |
 | **CP-PM-2** Mine wire | `MineProbability`, `MineProspect`, `ProbabilityStats`; CLI `mine`, `mine-prospect`, `probability-stats`; `build_mining_input`; `extend_prediction` on predict-*; cortex/noosphere series (no `synthetic_series`) | `checkpoint-cp-pm2-mine-wire` |
-| **CP-PM-3** Seed gate | `propose_seed`, `SeedProposal`, `SeedAction`, `record_outcome`; `ProbabilityStore` `proposal:`/`outcome:` sled; pending: approval gate, `seed-propose`/`seed-list`/`vein-list` CLI, scheduler handler, WS | `checkpoint-cp-pm3-seed-gate` |
-| **CP-PM-4** GUI | PROBABILITY nav tab; `probability_vein` WS on mine; pending: `seed_proposed`, `seed_approved`, `tree_collapsed` WS | `checkpoint-cp-pm4-gui-probability` |
-| **CP-PM-5** Reports + e2e | Probability Outlook in `report_generator.rs`; `scripts/smoke/future.sh` in e2e; pending: full green smoke | `checkpoint-cp-pm5-probability-complete` |
-
-DocPolisher marks CP-PM-1→5 **DONE** in `CHECKPOINTS.md` only after all five tags exist.
+| **CP-PM-3** Seed gate | `propose_seed`, `SeedProposal`, `SeedAction`, `record_outcome`; approval gate; `seed-propose`/`seed-list`/`vein-list` CLI; scheduler `ProspectScan` handler; `seed_proposed`/`seed_approved` WS | `checkpoint-cp-pm3-seed-gate` |
+| **CP-PM-4** GUI | PROBABILITY nav tab; `probability_vein`, `seed_proposed`, `seed_approved`, `tree_collapsed` WS | `checkpoint-cp-pm4-gui-probability` |
+| **CP-PM-5** Reports + e2e | Probability Outlook in `report_generator.rs`; `scripts/smoke/future.sh` in e2e | `checkpoint-cp-pm5-probability-complete` |
 
 ---
 
@@ -162,7 +160,7 @@ Path: `.biotekengine/probability/registry.sled`
 | `proposal:` | `SeedProposal` (via `save_proposal` / `list_proposals`) |
 | `outcome:` | `OutcomeRecord` (via `outcome_record`) |
 
-CP-PM-3 completion still requires Integrator wiring: `seed-propose`/`seed-list` CLI, approval-gate dispatch, scheduler `ProspectScan` → `MineProspect`, and `seed_proposed`/`seed_approved` WS events.
+CP-PM-3 wiring complete: `seed-propose`/`seed-list`/`vein-list` CLI, approval-gate dispatch, scheduler `ProspectScan` → `MineProspect`, and `seed_proposed`/`seed_approved` WS events.
 
 ---
 
@@ -176,12 +174,13 @@ CP-PM-3 completion still requires Integrator wiring: `seed-propose`/`seed-list` 
 | `mine-prospect <pattern>` | `MineProspect` | `mine_prospect` → vein-backed `RankedProspect` list; also reports `client_prospector` match count |
 | `probability-stats` | `ProbabilityStats` | `MiningStats` incl. `total_proposals`, `total_outcomes` |
 
-### Pending CP-PM-3 wiring
+### Seed gate commands (CP-PM-3)
 
-| Command | Intended behavior |
-|---------|-------------------|
-| `seed-propose <vein_id>` | `propose_seed` → approval queue + `seed_proposed` WS |
-| `seed-list` / `vein-list` | Read store / in-memory rig state |
+| Command | BiomindCommand | Notes |
+|---------|----------------|-------|
+| `seed-propose <vein_id>` | `SeedPropose` | `propose_seed` → approval queue + `seed_proposed` WS |
+| `seed-list` | `SeedList` | Read pending proposals from store |
+| `vein-list` | `VeinList` | Read store / in-memory rig state |
 
 Existing `predict-*` commands unchanged at the CLI surface; output appends the mining extension block when organ data is sufficient.
 
@@ -192,9 +191,9 @@ Existing `predict-*` commands unchanged at the CLI surface; output appends the m
 | Event | Status | Payload highlights |
 |-------|--------|-------------------|
 | `probability_vein` | Wired on `mine` / `mine-prospect` | `id`, `domain`, `vein_type`, `uncertainty_depth`, `evidence_ids` |
-| `seed_proposed` | Pending CP-PM-3 | Proposal id, vein_id, action, risk |
-| `seed_approved` | Pending CP-PM-3 | Post-approval dispatch ack |
-| `tree_collapsed` | Pending CP-PM-4 | `dominant_branch`, entropy |
+| `seed_proposed` | Wired on `seed-propose` / approval queue | Proposal id, vein_id, action, risk |
+| `seed_approved` | Wired post-approval dispatch | Post-approval dispatch ack |
+| `tree_collapsed` | Wired on tree collapse | `dominant_branch`, entropy |
 
 GUI PROBABILITY tab (`gui/biotekengine.html`) consumes these events; no simulate paths.
 
@@ -243,8 +242,8 @@ Full matrix: `docs/CHECKPOINTS.md`. Role charter: `docs/BUILD_ROLES.md`.
 
 | CP | Tag | Status |
 |----|-----|--------|
-| CP-PM-1 | `checkpoint-cp-pm1-factual-core` | PENDING (on-disk READY; tag not applied) |
-| CP-PM-2 | `checkpoint-cp-pm2-mine-wire` | PENDING (CLI + predict bridge on-disk; tag not applied) |
-| CP-PM-3 | `checkpoint-cp-pm3-seed-gate` | PENDING (API + proposal/outcome sled on-disk; approval/CLI/scheduler/WS wiring incomplete) |
-| CP-PM-4 | `checkpoint-cp-pm4-gui-probability` | PENDING (tab + partial WS; tag not applied) |
-| CP-PM-5 | `checkpoint-cp-pm5-probability-complete` | PENDING (outlook + e2e hook on-disk; tag not applied) |
+| CP-PM-1 | `checkpoint-cp-pm1-factual-core` | DONE |
+| CP-PM-2 | `checkpoint-cp-pm2-mine-wire` | DONE |
+| CP-PM-3 | `checkpoint-cp-pm3-seed-gate` | DONE |
+| CP-PM-4 | `checkpoint-cp-pm4-gui-probability` | DONE |
+| CP-PM-5 | `checkpoint-cp-pm5-probability-complete` | DONE |
