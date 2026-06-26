@@ -5,7 +5,6 @@
 use regex::Regex;
 use anyhow::Result;
 use log::{warn, debug};
-use std::path::Path;
 
 /// The Sanitize module is the organism's immune system against injection.
 /// Every input that touches the swarm, the vault, or the filesystem passes through here.
@@ -58,10 +57,12 @@ impl Sanitizer {
             warn!("SANITIZE: Path traversal attempt blocked: {}", input);
             return Err(anyhow::anyhow!("Path traversal not allowed"));
         }
-        // Canonicalize and verify it's within project directory
-        let canonical = std::fs::canonicalize(input)
-            .or_else(|_| std::env::current_dir().map(|d| d.join(input).canonicalize().unwrap_or(d.join(input))));
-        if let Ok(c) = canonical {
+        // Canonicalize and verify it's within project directory.
+        let canonical = match std::fs::canonicalize(input) {
+            Ok(path) => Some(path),
+            Err(_) => std::env::current_dir().ok().map(|cwd| cwd.join(input)),
+        };
+        if let Some(c) = canonical {
             let cwd = std::env::current_dir().unwrap_or_default();
             if !c.starts_with(&cwd) {
                 warn!("SANITIZE: Path escapes working directory: {} -> {:?}", input, c);
@@ -127,12 +128,9 @@ impl Sanitizer {
         // Validate octets for IPv4
         if input.contains('.') {
             for octet in input.split('.') {
-                if let Ok(n) = octet.parse::<u8>() {
-                    if n > 255 {
-                        return Err(anyhow::anyhow!("Invalid IP octet: {}", octet));
-                    }
-                } else {
-                    return Err(anyhow::anyhow!("Invalid IP octet: {}", octet));
+                match octet.parse::<u16>() {
+                    Ok(n) if n <= 255 => {}
+                    _ => return Err(anyhow::anyhow!("Invalid IP octet: {}", octet)),
                 }
             }
         }

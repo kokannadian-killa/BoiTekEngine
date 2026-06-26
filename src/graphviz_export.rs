@@ -32,7 +32,7 @@ impl GraphvizExporter {
             let (shape, color, fillcolor) = Self::node_style(&node_type);
             let safe_label = label.replace("\"", "\'").replace("\n", " \\n");
             dot.push_str(&format!(
-                "  "{}" [shape={}, color=\"{}\", fillcolor=\"{}\", label=\"{}\"];\n",
+                "  \"{}\" [shape={}, color=\"{}\", fillcolor=\"{}\", label=\"{}\"];\n",
                 node_idx.index(), shape, color, fillcolor, safe_label
             ));
         }
@@ -42,7 +42,7 @@ impl GraphvizExporter {
         // Edge definitions
         for edge_idx in graph.edge_indices() {
             if let Some((src, tgt)) = graph.edge_endpoints(edge_idx) {
-                dot.push_str(&format!("  "{}" -> "{}";\n", src.index(), tgt.index()));
+                dot.push_str(&format!("  \"{}\" -> \"{}\";\n", src.index(), tgt.index()));
             }
         }
 
@@ -51,7 +51,7 @@ impl GraphvizExporter {
     }
 
     fn node_style(node_type: &str) -> (&'static str, &'static str, &'static str) {
-        match node_type.as_str() {
+        match node_type {
             "finding" | "vulnerability" => ("circle", "#ff0033", "#2d0008"),      // Blood red
             "prediction" | "hypothesis" => ("diamond", "#ff00ff", "#2d002d"),   // Magenta venom
             "asset" | "target" => ("box", "#00f0ff", "#001a2d"),                  // Cyan blade
@@ -111,12 +111,12 @@ impl GraphvizExporter {
 
     /// Generate a complete interactive HTML file with embedded D3.js visualization.
     pub fn generate_d3_html(graph_json: &str, title: &str) -> String {
-        format!(r#"<!DOCTYPE html>
+        let template = r##"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{} — BIOTEKENGINE Hypergraph</title>
+<title>__TITLE__ — BIOTEKENGINE Hypergraph</title>
 <script src="https://d3js.org/d3.v7.min.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
@@ -151,7 +151,7 @@ body {{ margin:0; overflow:hidden; background:#0a0a0f; font-family:'Share Tech M
 <div id="tooltip" class="tooltip"></div>
 <svg id="graph"></svg>
 <script>
-const data = {};
+const data = __GRAPH_JSON__;
 const width = window.innerWidth, height = window.innerHeight;
 const svg = d3.select("#graph").attr("width", width).attr("height", height);
 const g = svg.append("g");
@@ -199,9 +199,11 @@ function exportSVG() {{
 }}
 </script>
 </body>
-</html>"#,
-            title, graph_json
-        )
+</html>"##;
+
+        template
+            .replace("__TITLE__", title)
+            .replace("__GRAPH_JSON__", graph_json)
     }
 }
 

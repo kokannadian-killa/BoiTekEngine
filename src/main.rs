@@ -119,6 +119,12 @@ enum Commands {
     Predict { stack: String },
     /// Predict anything across domains
     PredictAnything { target: String },
+    /// Predict social trend
+    PredictSocial { topic: String },
+    /// Predict market trend
+    PredictMarket { indicator: String },
+    /// Predict adoption curve
+    PredictAdoption { technology: String },
     /// POS retail audit
     PosAudit { target: String },
     /// Model registry commands
@@ -299,6 +305,21 @@ async fn main() -> Result<()> {
             println!("{}", format_response(resp));
         }
 
+        Commands::PredictSocial { topic } => {
+            let resp = actor.send(BiomindCommand::PredictSocial { topic }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::PredictMarket { indicator } => {
+            let resp = actor.send(BiomindCommand::PredictMarket { indicator }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::PredictAdoption { technology } => {
+            let resp = actor.send(BiomindCommand::PredictAdoption { technology }).await?;
+            println!("{}", format_response(resp));
+        }
+
         Commands::PosAudit { target } => {
             println!("Running POS audit on: {}", target);
             let resp = actor.send(BiomindCommand::PosAudit { target }).await?;
@@ -474,6 +495,7 @@ fn format_response(resp: BiomindResponse) -> String {
         BiomindResponse::Predictions(p) => format!("[PREDICTIONS] {} hypotheses generated", p.len()),
         BiomindResponse::KnowledgeResults(k) => format!("[KNOWLEDGE] {} entries found", k.len()),
         BiomindResponse::SearchResults(results) => format!("[SEARCH] {} documents found", results.len()),
+        BiomindResponse::PredictionText(text) => format!("[PREDICTION] {}", text),
         BiomindResponse::Prospects(p) => format!("[PROSPECTS] {} potential clients identified", p.len()),
         BiomindResponse::PendingApprovals(a) => format!("[APPROVALS] {} pending", a.len()),
         BiomindResponse::ToolGenerated(code) => format!("[TOOL] {} chars generated", code.len()),

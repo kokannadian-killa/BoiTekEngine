@@ -21,6 +21,7 @@ use anyhow::Result;
 use log::{info, debug, warn};
 use chrono::Utc;
 use rand::{thread_rng, Rng};
+use rand::seq::SliceRandom;
 
 /// A sacred entity — a module or concept personified as a mythological being.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,7 +52,7 @@ pub struct SacredText {
     pub beauty_score: f64,              // Aesthetic quality (0.0-1.0)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum ScriptureType {
     CreationMyth,     // How an entity came into being
     EpicSaga,       // Long narrative of a campaign or operation

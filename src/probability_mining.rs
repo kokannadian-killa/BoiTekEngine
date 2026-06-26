@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use serde::{Serialize, Deserialize};
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use log::{info, warn, debug};
 use chrono::Utc;
 use rand::{thread_rng, Rng, SeedableRng};
@@ -209,12 +209,15 @@ impl ProbabilityMiningRig {
         // Convert to probability branches
         let total_prob: f64 = branches.values().map(|(_, p, _)| p).sum();
         let mut prob_branches: Vec<ProbabilityBranch> = branches.into_iter()
-            .map(|(id, (path, prob, value))| ProbabilityBranch {
+            .map(|(id, (path, prob, value))| {
+                let final_state = path.last().cloned().unwrap_or_default();
+                ProbabilityBranch {
                 id,
                 path,
                 cumulative_probability: if total_prob > 0.0 { prob / total_prob } else { 0.0 },
-                final_state: path.last().unwrap_or(&String::new()).clone(),
+                final_state,
                 estimated_value: value,
+                }
             })
             .collect();
 

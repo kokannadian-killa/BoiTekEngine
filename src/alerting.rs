@@ -10,6 +10,7 @@ use tokio::sync::RwLock;
 use tokio::time::{sleep, interval};
 use lettre::message::{Message, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
+use lettre::AsyncTransport;
 use lettre::AsyncSmtpTransport;
 use lettre::Tokio1Executor;
 use serde_json::json;

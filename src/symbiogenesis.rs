@@ -15,6 +15,7 @@ use serde::{Serialize, Deserialize};
 use anyhow::{Result, anyhow};
 use log::{info, warn, debug};
 use chrono::Utc;
+use sha2::Digest;
 
 /// A symbiotic partner — any entity the organism can merge with.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -185,7 +186,7 @@ impl SymbiogenesisProtocol {
     }
 
     /// Drift apart — end fusion but retain genetic memory.
-    pub async def drift(&self, partner_id: &str) -> Result<()> {
+    pub async fn drift(&self, partner_id: &str) -> Result<()> {
         let mut partners = self.partners.write().await;
         if let Some(partner) = partners.get_mut(partner_id) {
             partner.status = PartnerStatus::Drifting;

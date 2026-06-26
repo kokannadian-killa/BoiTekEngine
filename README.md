@@ -76,3 +76,21 @@ or reverse engineering is strictly prohibited. Licensed exclusively for
 authorized security research with explicit written permission.
 
 See `LEGAL/LICENSE_PROPRIETARY` for full terms.
+
+---
+
+## Runbook
+
+### Integration Verification
+To verify the current integration state, run the E2E script:
+```bash
+./scripts/e2e.sh
+```
+
+### Audit & Checkpoints
+- Monitor integration progress in `docs/CHECKPOINTS.md`.
+- View the OMEGA gap audit in `docs/OMEGA_AUDIT.md`.
+
+### Troubleshooting
+- **Build Failures**: Ensure all archive modules are correctly linked in `main.rs`.
+- **WS Connection**: Verify port 8765 is not in use before running `gui`.

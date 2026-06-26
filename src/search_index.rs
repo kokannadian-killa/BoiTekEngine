@@ -9,6 +9,7 @@ use sled::Db;
 use serde::{Serialize, Deserialize};
 use anyhow::Result;
 use log::{info, debug, warn};
+use serde_json::json;
 
 /// A searchable document in the knowledge index.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,7 +73,6 @@ impl SearchIndex {
 
     /// Tokenize and index a document.
     pub async fn index_document(&self, doc: &SearchDocument) -> Result<()> {
-        let mut idx = self.index.write().await;
         let tokens = self.tokenize(&format!("{} {} {}", doc.title, doc.content, doc.tags.join(" ")));
 
         let mut term_freqs: HashMap<String, u32> = HashMap::new();
@@ -80,21 +80,27 @@ impl SearchIndex {
             *term_freqs.entry(token).or_insert(0) += 1;
         }
 
-        for (term, freq) in term_freqs {
-            let entries = idx.term_map.entry(term).or_insert_with(Vec::new);
-            // Remove old entry for this doc if exists
-            entries.retain(|(id, _)| id != &doc.id);
-            entries.push((doc.id.clone(), freq));
-        }
+        let raw_index = {
+            let mut idx = self.index.write().await;
 
-        idx.doc_count += 1;
+            for (term, freq) in term_freqs {
+                let entries = idx.term_map.entry(term).or_insert_with(Vec::new);
+                // Remove old entry for this doc if exists
+                entries.retain(|(id, _)| id != &doc.id);
+                entries.push((doc.id.clone(), freq));
+            }
+
+            idx.doc_count += 1;
+            bincode::serialize(&*idx)?
+        };
 
         // Persist document
         let key = format!("doc:{}", doc.id);
         self.db.insert(key, serde_json::to_vec(doc)?)?;
 
         // Persist index
-        self.persist_index(&idx).await?;
+        self.db.insert("__inverted_index__", raw_index)?;
+        self.db.flush()?;
 
         debug!("Indexed document {} (type: {})", doc.id, doc.doc_type);
         Ok(())
@@ -121,7 +127,7 @@ impl SearchIndex {
             }
             if part == "not" || part == "!" || part == "-" {
                 if i + 1 < parts.len() {
-                    excluded.push(parts[i + 1].trim_matches(|c| c == '"' || c == ''').to_string());
+                    excluded.push(parts[i + 1].trim_matches(|c| c == '"' || c == '\'').to_string());
                     i += 2;
                     continue;
                 }
@@ -130,7 +136,7 @@ impl SearchIndex {
                 i += 1;
                 continue;
             }
-            let clean = part.trim_matches(|c| c == '"' || c == ''').to_string();
+            let clean = part.trim_matches(|c| c == '"' || c == '\'').to_string();
             if !self.stop_words.contains(&clean) && clean.len() > 2 {
                 if i + 1 < parts.len() && (parts[i + 1] == "and" || parts[i + 1] == "&&") {
                     required.push(clean);
@@ -146,7 +152,7 @@ impl SearchIndex {
         if required.is_empty() && optional.is_empty() {
             // Fallback: treat all as optional
             for part in parts {
-                let clean = part.trim_matches(|c| c == '"' || c == ''').to_string();
+                let clean = part.trim_matches(|c| c == '"' || c == '\'').to_string();
                 if !self.stop_words.contains(&clean) && clean.len() > 2 {
                     optional.push(clean);
                 }
@@ -225,13 +231,18 @@ impl SearchIndex {
 
     /// Delete a document from the index.
     pub async fn remove_document(&self, doc_id: &str) -> Result<()> {
-        let mut idx = self.index.write().await;
-        for entries in idx.term_map.values_mut() {
-            entries.retain(|(id, _)| id != doc_id);
-        }
-        idx.term_map.retain(|_, v| !v.is_empty());
+        let raw_index = {
+            let mut idx = self.index.write().await;
+            for entries in idx.term_map.values_mut() {
+                entries.retain(|(id, _)| id != doc_id);
+            }
+            idx.term_map.retain(|_, v| !v.is_empty());
+            bincode::serialize(&*idx)?
+        };
+
         self.db.remove(format!("doc:{}", doc_id))?;
-        self.persist_index(&idx).await?;
+        self.db.insert("__inverted_index__", raw_index)?;
+        self.db.flush()?;
         Ok(())
     }
 
@@ -311,12 +322,6 @@ impl SearchIndex {
             .collect()
     }
 
-    async fn persist_index(&self, idx: &InvertedIndex) -> Result<()> {
-        let raw = bincode::serialize(idx)?;
-        self.db.insert("__inverted_index__", raw)?;
-        self.db.flush()?;
-        Ok(())
-    }
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -326,4 +331,3 @@ pub struct IndexStats {
     pub total_indexed: u64,
 }
 
-use serde_json::json;

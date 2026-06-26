@@ -97,6 +97,60 @@ impl InteractionRouter {
             "predict_anything" => BiomindCommand::PredictAnything {
                 target: target.to_string(),
             },
+            "predict_social" => BiomindCommand::PredictSocial {
+                topic: target.to_string(),
+            },
+            "predict_market" => BiomindCommand::PredictMarket {
+                indicator: target.to_string(),
+            },
+            "predict_adoption" => BiomindCommand::PredictAdoption {
+                technology: target.to_string(),
+            },
+            "causal_trace" => BiomindCommand::CausalTrace {
+                hash: target.to_string(),
+            },
+            "noosphere_ingest" => BiomindCommand::NoosphereIngest {
+                domain: payload.get("domain").and_then(|v| v.as_str()).unwrap_or("cyber").to_string(),
+                source: payload.get("source").and_then(|v| v.as_str()).unwrap_or("api").to_string(),
+                payload: payload.get("payload").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                intensity: payload.get("intensity").and_then(|v| v.as_f64()).unwrap_or(0.5),
+            },
+            "metamorphose" => BiomindCommand::Metamorphose {
+                personality: payload.get("personality").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                trigger: payload.get("trigger").and_then(|v| v.as_str()).unwrap_or("manual").to_string(),
+            },
+            "symbio_register" => BiomindCommand::SymbioRegister {
+                name: payload.get("name").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                endpoint: payload.get("endpoint").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                partner_type: payload.get("partner_type").and_then(|v| v.as_str()).unwrap_or("GenericApi").to_string(),
+                capabilities: payload.get("capabilities").and_then(|v| v.as_array()).map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            },
+            "symbio_handshake" => BiomindCommand::SymbioHandshake { partner_id: target.to_string() },
+            "symbio_fuse" => BiomindCommand::SymbioFuse {
+                partner_id: target.to_string(),
+                payload: payload.get("payload").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            },
+            "symbio_drift" => BiomindCommand::SymbioDrift { partner_id: target.to_string() },
+            "symbio_status" => BiomindCommand::SymbioStatus,
+            "aesthetic_judge" => BiomindCommand::AestheticJudge {
+                subject: payload.get("subject").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                subject_type: payload.get("subject_type").and_then(|v| v.as_str()).unwrap_or("Algorithm").to_string(),
+                code: payload.get("code").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+            },
+            "mine_probability" => BiomindCommand::MineProbability {
+                domain: payload.get("domain").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+            },
+            "generate_scripture" => BiomindCommand::GenerateScripture {
+                event_type: payload.get("event_type").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                event_data: payload.get("event_data").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                entities: payload.get("entities").and_then(|v| v.as_array()).map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            },
+            "liminal_record" => BiomindCommand::LiminalRecord {
+                event_type: payload.get("event_type").and_then(|v| v.as_str()).unwrap_or("click").to_string(),
+                target: payload.get("target").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                duration_ms: payload.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0),
+                metadata: payload.get("metadata").cloned().unwrap_or(json!({})),
+            },
             "model_add" => BiomindCommand::RegisterModel {
                 path: target.to_string(),
                 name: payload.get("name").and_then(|v| v.as_str()).map(String::from),
@@ -170,7 +224,7 @@ impl InteractionRouter {
                 json!({ "status": "ok", "type": "metrics", "data": m })
             }
             BiomindResponse::ReportGenerated(r) => {
-                json!({ "status": "ok", "type": "report", "length": r.len() })
+                json!({ "status": "ok", "type": "audit_report_ready", "data": { "report": r, "length": r.len() } })
             }
             BiomindResponse::PatchesGenerated(p) => {
                 json!({ "status": "ok", "type": "patches", "count": p.len(), "ids": p })
@@ -189,6 +243,7 @@ impl InteractionRouter {
             }
             BiomindResponse::TaskCompleted(t) => json!({ "status": "ok", "task": t }),
             BiomindResponse::HoloSnapshot(s) => json!({ "status": "ok", "type": "holo_update", "data": s }),
+            BiomindResponse::PredictionText(text) => json!({ "status": "ok", "type": "prediction_text", "text": text }),
             BiomindResponse::Pong => json!({ "status": "ok", "pong": true }),
         }
     }
@@ -213,6 +268,21 @@ impl InteractionRouter {
             BiomindCommand::FindProspects => "prospects",
             BiomindCommand::PredictVulnerability { .. } => "predict",
             BiomindCommand::PredictAnything { .. } => "predict_anything",
+            BiomindCommand::PredictSocial { .. } => "predict_social",
+            BiomindCommand::PredictMarket { .. } => "predict_market",
+            BiomindCommand::PredictAdoption { .. } => "predict_adoption",
+            BiomindCommand::CausalTrace { .. } => "causal_trace",
+            BiomindCommand::NoosphereIngest { .. } => "noosphere_ingest",
+            BiomindCommand::Metamorphose { .. } => "metamorphose",
+            BiomindCommand::SymbioRegister { .. } => "symbio_register",
+            BiomindCommand::SymbioHandshake { .. } => "symbio_handshake",
+            BiomindCommand::SymbioFuse { .. } => "symbio_fuse",
+            BiomindCommand::SymbioDrift { .. } => "symbio_drift",
+            BiomindCommand::SymbioStatus => "symbio_status",
+            BiomindCommand::AestheticJudge { .. } => "aesthetic_judge",
+            BiomindCommand::MineProbability { .. } => "mine_probability",
+            BiomindCommand::GenerateScripture { .. } => "generate_scripture",
+            BiomindCommand::LiminalRecord { .. } => "liminal_record",
             BiomindCommand::RegisterModel { .. } => "model_add",
             BiomindCommand::ListModels => "model_list",
             BiomindCommand::LabList => "lab_list",
@@ -226,6 +296,7 @@ impl InteractionRouter {
             BiomindCommand::ForgeTool { .. } => "forge",
             BiomindCommand::ExecuteTask { .. } => "execute",
             BiomindCommand::Shutdown => "shutdown",
+            _ => "unknown",
         }
     }
 }

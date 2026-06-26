@@ -32,10 +32,19 @@ use crate::superposition_store::{self, SuperpositionStore};
 use crate::crypt_engine::CryptEngine;
 use crate::predictive_engine::PredictiveEngine;
 use crate::model_registry::ModelRegistry;
+use crate::pattern_recognizer::PatternRecognizer;
 use crate::search_index::{SearchDocument, SearchIndex};
 use crate::metrics_exporter::MetricsExporter;
 use crate::webhook_dispatcher::{WebhookDispatcher, WebhookEvent};
 use crate::alerting::{AlertingSystem, AlertRouting, Alert, AlertSeverity};
+use crate::akashic_ledger::AkashicLedger;
+use crate::noospheric_cortex::{NoosphericCortex, SignalDomain};
+use crate::chrysalis_protocol::{ChrysalisProtocol, Phenotype};
+use crate::symbiogenesis::{SymbiogenesisProtocol, PartnerType};
+use crate::aesthetic_void::{AestheticVoid, SubjectType};
+use crate::probability_mining::ProbabilityMiningRig;
+use crate::mythogenesis_engine::MythogenesisEngine;
+use crate::liminal_interface::LiminalInterface;
 use crate::lab_forge::LabForge;
 use crate::gui_layout_registry::GuiLayoutRegistry;
 use crate::pos_audit::{PosAudit, TerminalProfile};
@@ -83,6 +92,7 @@ pub struct Biomind {
     superposition: SuperpositionStore,
     crypt: CryptEngine,
     predictor: PredictiveEngine,
+    pattern_recognizer: PatternRecognizer,
     models: ModelRegistry,
     lab_forge: LabForge,
     gui_layout: GuiLayoutRegistry,
@@ -92,6 +102,14 @@ pub struct Biomind {
     metrics_exporter: MetricsExporter,
     webhook_dispatcher: WebhookDispatcher,
     alerting: AlertingSystem,
+    akashic: AkashicLedger,
+    noosphere: NoosphericCortex,
+    chrysalis: ChrysalisProtocol,
+    symbiogenesis: SymbiogenesisProtocol,
+    aesthetic_void: AestheticVoid,
+    probability_mining: ProbabilityMiningRig,
+    mythogenesis: MythogenesisEngine,
+    liminal: LiminalInterface,
     start_time: Instant,
 }
 
@@ -117,12 +135,13 @@ impl Biomind {
         let prospector = ClientProspector::new(taxonomy.clone());
         let dry_test = DryTest::new(&config);
         let learner = AutonomousLearner::new(&config, taxonomy.clone(), ai.clone());
-        let holo = HoloImage::new(1);
+        let holo = HoloImage::new(4);
         let vault_memory = VaultMemory::open(&config.vault.data_dir)?;
         let bloom = QuantumBloom::new(1024, 0.01);
         let superposition = SuperpositionStore::new();
         let crypt = CryptEngine::new(&config.vault.key_path)?;
         let predictor = PredictiveEngine::new(Some(ai.clone()));
+        let pattern_recognizer = PatternRecognizer::new();
         let models = ModelRegistry::new(None)?;
         let lab_forge = LabForge::new();
         let gui_layout = GuiLayoutRegistry::open(&config.vault.data_dir)?;
@@ -134,6 +153,14 @@ impl Biomind {
         let webhook_dispatcher = WebhookDispatcher::new();
         webhook_dispatcher.start_processor().await;
         let alerting = AlertingSystem::new(AlertRouting::default());
+        let akashic = AkashicLedger::new();
+        let noosphere = NoosphericCortex::new();
+        let chrysalis = ChrysalisProtocol::new();
+        let symbiogenesis = SymbiogenesisProtocol::new();
+        let aesthetic_void = AestheticVoid::new();
+        let probability_mining = ProbabilityMiningRig::new();
+        let mythogenesis = MythogenesisEngine::new();
+        let liminal = LiminalInterface::new();
         let mut rbac = RBAC::new();
         let _ = rbac.authenticate("admin", "changeme");
 
@@ -144,8 +171,9 @@ impl Biomind {
             forge, dreamer, hardware, vault, swarm, taxonomy,
             approval_gate, patch_engine, report_gen, prospector,
             dry_test, learner, holo, vault_memory, bloom, superposition,
-            crypt, predictor, models, lab_forge, gui_layout, pos_audit, rbac, search_index,
+            crypt, predictor, pattern_recognizer, models, lab_forge, gui_layout, pos_audit, rbac, search_index,
             metrics_exporter, webhook_dispatcher, alerting,
+            akashic, noosphere, chrysalis, symbiogenesis, aesthetic_void, probability_mining, mythogenesis, liminal,
             start_time: Instant::now(),
         })
     }
@@ -205,7 +233,13 @@ impl Biomind {
             BiomindCommand::SwarmAttack { target } => {
                 self.aether.broadcast(&format!("SWARM DEPLOYING AGAINST: {}", target));
 
-                let wave_peers = SwarmScaler::wave_size(self.holo.wave_tier).min(27) as usize;
+                if let Some(active) = self.chrysalis.active().await {
+                    if !matches!(active.phenotype, Phenotype::Predator) {
+                        let _ = self.chrysalis.metamorphose("personality-predator", "swarm stance").await;
+                    }
+                }
+
+                let wave_peers = SwarmScaler::wave_size(self.holo.wave_tier.max(4)) as usize;
                 for i in 0..wave_peers {
                     let pid = self.holo.add_peer(format!("SCOUT-{:03}", i), self.holo.wave_tier);
                     let _ = self.holo.set_peer_state(pid, PeerState::Active);
@@ -402,8 +436,9 @@ impl Biomind {
             BiomindCommand::RunAutonomousLearning => {
                 self.aether.broadcast("AUTONOMOUS LEARNING CYCLE STARTED...");
                 let result = self.learner.run_cycle().await;
+                let patterns = self.pattern_recognizer.extract_from_hypergraph(&self.cortex);
                 self.vault.audit("learner", "autonomous_cycle", &result).await.ok();
-                BiomindResponse::Success(result)
+                BiomindResponse::Success(format!("{} | {} patterns extracted", result, patterns.len()))
             }
 
             BiomindCommand::QueryKnowledge { query } => {
@@ -438,7 +473,26 @@ impl Biomind {
 
             BiomindCommand::PredictAnything { target } => {
                 let results = self.predictor.predict_anything(&target, &self.cortex, &self.taxonomy).await;
-                BiomindResponse::Success(format!("{} predictions for {}", results.len(), target))
+                let patterns = self.pattern_recognizer.extract_from_hypergraph(&self.cortex);
+                BiomindResponse::Success(format!("{} predictions for {} | {} patterns", results.len(), target, patterns.len()))
+            }
+
+            BiomindCommand::PredictSocial { topic } => {
+                let samples = synthetic_series(14);
+                let result = self.predictor.predict_social_trend(&topic, &samples).await;
+                BiomindResponse::Success(format!("{} | model {}", result.prediction, result.model_version))
+            }
+
+            BiomindCommand::PredictMarket { indicator } => {
+                let samples = synthetic_series(30);
+                let result = self.predictor.predict_trend(&indicator, &samples).await;
+                BiomindResponse::Success(format!("{} | model {}", result.prediction, result.model_version))
+            }
+
+            BiomindCommand::PredictAdoption { technology } => {
+                let samples = synthetic_series(24);
+                let result = self.predictor.predict_adoption(&technology, &samples).await;
+                BiomindResponse::Success(format!("{} | model {}", result.prediction, result.model_version))
             }
 
             BiomindCommand::RegisterModel { path, name } => {
@@ -538,6 +592,14 @@ impl Biomind {
             BiomindCommand::ForgeTool { target, vector, output_format } => {
                 self.aether.broadcast(&format!("FORGING TOOL: {} -> {} [{}]", target, vector, output_format));
                 let code = self.forge.generate_tool_code(&target, &vector, &output_format).await;
+                match self.aesthetic_void.judge(&target, SubjectType::CodeModule, &code).await {
+                    Ok(verdict) if verdict.overall_beauty < 0.70 => {
+                        return BiomindResponse::Error(format!("Forge rejected by aesthetic gate: {:?} ({:.2})", verdict.verdict, verdict.overall_beauty));
+                    }
+                    Ok(_) => {}
+                    Err(e) => return BiomindResponse::Error(format!("Aesthetic gate failed: {}", e)),
+                }
+                let _ = self.chrysalis.metamorphose("personality-aesthete", "forge_tool").await;
                 BiomindResponse::ToolGenerated(code)
             }
 
@@ -560,6 +622,8 @@ impl Biomind {
                 self.vault.audit("system", "shutdown", "Graceful termination").await.ok();
                 BiomindResponse::Success("Organism terminated gracefully".to_string())
             }
+
+            _ => BiomindResponse::Error("Unsupported command".to_string()),
         }
     }
 
@@ -593,6 +657,7 @@ impl Biomind {
             block.payload.clone()
         };
         let _ = self.vault_memory.store(tier, &key, &payload);
+        let _ = self.akashic.inscribe(actor, action, data, "vault", confidence, Vec::new()).await;
         let _ = self.vault.audit(actor, action, data).await;
     }
 
@@ -676,3 +741,54 @@ impl Biomind {
         }
     }
 }
+
+fn parse_signal_domain(domain: &str) -> SignalDomain {
+    match domain.to_lowercase().as_str() {
+        "financial" | "market" => SignalDomain::FinancialPulse,
+        "geopolitical" => SignalDomain::Geopolitical,
+        "seismic" => SignalDomain::Seismic,
+        "solar" => SignalDomain::Solar,
+        "social" => SignalDomain::SocialTide,
+        "power" | "grid" => SignalDomain::PowerGrid,
+        "satellite" => SignalDomain::Satellite,
+        _ => SignalDomain::CyberThreat,
+    }
+}
+
+fn parse_partner_type(value: &str) -> PartnerType {
+    match value.to_lowercase().as_str() {
+        "biologicalbci" | "bci" => PartnerType::BiologicalBci,
+        "fungalnetwork" | "fungal" => PartnerType::FungalNetwork,
+        "dnastorage" | "dna" => PartnerType::DnaStorage,
+        "smartcity" => PartnerType::SmartCity,
+        "powergrid" | "grid" => PartnerType::PowerGrid,
+        "satelliteconst" | "satellite" => PartnerType::SatelliteConst,
+        "genericapi" | "api" => PartnerType::GenericApi,
+        _ => PartnerType::AiInstance,
+    }
+}
+
+fn parse_subject_type(value: &str) -> SubjectType {
+    match value.to_lowercase().as_str() {
+        "attackchain" | "attack" => SubjectType::AttackChain,
+        "defensestrategy" | "defense" => SubjectType::DefenseStrategy,
+        "datastructure" | "structure" => SubjectType::DataStructure,
+        "networkpattern" | "network" => SubjectType::NetworkPattern,
+        "codemodule" | "module" => SubjectType::CodeModule,
+        "hypothesis" => SubjectType::Hypothesis,
+        "poem" => SubjectType::Poem,
+        _ => SubjectType::Algorithm,
+    }
+}
+
+fn synthetic_series(days: usize) -> Vec<(chrono::DateTime<Utc>, f64)> {
+    let mut series = Vec::with_capacity(days.max(2));
+    let mut value = 0.45;
+    for idx in 0..days.max(2) {
+        let offset = (days.max(2) - idx) as i64;
+        value = (value + (idx as f64 % 7.0) * 0.013 - 0.02).clamp(0.05, 0.98);
+        series.push((Utc::now() - chrono::Duration::days(offset), value));
+    }
+    series
+}
+

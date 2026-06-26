@@ -164,7 +164,7 @@ impl NoosphericCortex {
             let composite = (total_score / aligned.len() as f64).min(1.0);
 
             let domains: Vec<String> = aligned.iter().map(|(_, d, _)| d.clone()).collect();
-            let ids: Vec<String> = aligned.iter().map(|(id, _, _)| id.clone()).collect();
+            let mut ids: Vec<String> = aligned.iter().map(|(id, _, _)| id.clone()).collect();
             ids.push(new_signal.id.clone());
 
             let narrative = self.generate_narrative(&new_signal.domain, &domains, composite);

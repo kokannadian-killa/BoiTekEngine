@@ -8,12 +8,13 @@ use uuid::Uuid;
 use anyhow::Result;
 use log::{info, warn, debug};
 use std::collections::HashMap;
+use std::fmt;
 
 /// RBAC — Who can do what, when, and why.
 /// Every action is logged with actor, role, and authorization chain.
 /// No anonymous execution. No privilege escalation. No shadows.
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum Role {
     Operator,      // Can run dry tests, view reports, query knowledge
     Analyst,       // Can run recon, generate reports, view findings
@@ -24,7 +25,22 @@ pub enum Role {
     Bot,           // Internal system role for autonomous processes
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
+impl fmt::Display for Role {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let label = match self {
+            Role::Operator => "operator",
+            Role::Analyst => "analyst",
+            Role::Engineer => "engineer",
+            Role::Lead => "lead",
+            Role::Administrator => "administrator",
+            Role::Auditor => "auditor",
+            Role::Bot => "bot",
+        };
+        f.write_str(label)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum Permission {
     RunDryTest,
     RunRecon,
@@ -46,6 +62,34 @@ pub enum Permission {
     ForgeTool,
     RunAutonomous,
     ShutdownSystem,
+}
+
+impl fmt::Display for Permission {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let label = match self {
+            Permission::RunDryTest => "run_dry_test",
+            Permission::RunRecon => "run_recon",
+            Permission::RunSwarm => "run_swarm",
+            Permission::ApplyPatchLow => "apply_patch_low",
+            Permission::ApplyPatchMedium => "apply_patch_medium",
+            Permission::ApplyPatchHigh => "apply_patch_high",
+            Permission::ApplyPatchCritical => "apply_patch_critical",
+            Permission::ApproveAction => "approve_action",
+            Permission::DenyAction => "deny_action",
+            Permission::ModifyScope => "modify_scope",
+            Permission::RotateKeys => "rotate_keys",
+            Permission::ManageUsers => "manage_users",
+            Permission::ViewReports => "view_reports",
+            Permission::ViewFindings => "view_findings",
+            Permission::ViewVault => "view_vault",
+            Permission::ExportData => "export_data",
+            Permission::DeleteData => "delete_data",
+            Permission::ForgeTool => "forge_tool",
+            Permission::RunAutonomous => "run_autonomous",
+            Permission::ShutdownSystem => "shutdown_system",
+        };
+        f.write_str(label)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,7 +242,7 @@ impl RBAC {
 
         let id = user.id.clone();
         self.users.insert(username.to_string(), user);
-        info!("RBAC: Created user '{}' with role {:?}", username, self.users[username].role);
+        info!("RBAC: Created user '{}' with role {:?}", username, role);
         id
     }
 
@@ -249,7 +293,7 @@ impl RBAC {
 
     pub fn log_action(&mut self, action: &str, target: &str, authorized: bool, reason: &str) {
         let username = self.current_user.clone().unwrap_or_else(|| "anonymous".to_string());
-        let role = self.users.get(&username).map(|u| u.role.clone()).unwrap_or(Role::Bot);
+        let role = self.users.get(&username).map(|u| u.role).unwrap_or(Role::Bot);
 
         let log = ActionLog {
             id: format!("action-{}", Uuid::new_v4()),
@@ -282,7 +326,7 @@ impl RBAC {
     pub fn current_user_role(&self) -> Option<Role> {
         self.current_user.as_ref()
             .and_then(|u| self.users.get(u))
-            .map(|u| u.role.clone())
+            .map(|u| u.role)
     }
 
     pub fn require_permission(&self, permission: Permission) -> Result<()> {

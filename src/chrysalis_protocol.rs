@@ -183,11 +183,15 @@ impl ChrysalisProtocol {
         let personalities = self.personalities.read().await;
 
         let target = personalities.get(target_personality_id)
+            .cloned()
             .ok_or_else(|| anyhow!("Personality {} not found in the soup", target_personality_id))?;
 
         let active_id = self.active_personality.read().await.clone();
         let active = personalities.get(&active_id)
+            .cloned()
             .ok_or_else(|| anyhow!("Active personality {} corrupted", active_id))?;
+        let from_personality = active.name.clone();
+        let to_personality = target.name.clone();
 
         info!("🦋 CHRYSALIS: Liquefying {} → reconstituting as {}", active.name, target.name);
         info!("   Trigger: {}", trigger);
@@ -205,13 +209,12 @@ impl ChrysalisProtocol {
 
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
-        drop(personalities);
         *self.active_personality.write().await = target_personality_id.to_string();
 
         let record = MetamorphosisRecord {
             id: format!("meta-{}", uuid::Uuid::new_v4()),
-            from_personality: active.name.clone(),
-            to_personality: target.name.clone(),
+            from_personality,
+            to_personality,
             trigger: trigger.to_string(),
             duration_ms: start.elapsed().as_millis() as u64,
             timestamp: Utc::now().to_rfc3339(),
@@ -279,7 +282,7 @@ impl ChrysalisProtocol {
         let personality = Personality {
             id: format!("personality-{}", name.to_lowercase().replace(" ", "-")),
             name: name.to_string(),
-            phenotype,
+            phenotype: phenotype.clone(),
             strategy_weights: phenotype.default_weights(),
             risk_tolerance: risk.clamp(0.0, 1.0),
             creativity_factor: creativity.clamp(0.0, 1.0),

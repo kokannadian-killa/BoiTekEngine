@@ -294,6 +294,114 @@ body {
 .tooltip-desc { margin-bottom: 6px; }
 .tooltip-meta { color: var(--text-dim); font-size: 8px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 4px; }
 .tooltip-meta span { color: var(--blood-fresh); margin-right: 8px; }
+.tooltip-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.tooltip-action {
+  padding: 4px 8px;
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  color: var(--cyan-blade);
+  font-family: inherit;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.tooltip-action:hover { background: rgba(0, 240, 255, 0.16); }
+
+.peer-tooltip {
+  position: fixed;
+  width: 280px;
+  padding: 10px;
+  background: rgba(10, 10, 15, 0.98);
+  border: 1px solid var(--magenta-venom);
+  color: var(--text-mid);
+  z-index: 110;
+  display: none;
+  box-shadow: 0 0 20px rgba(255, 0, 170, 0.12);
+  pointer-events: auto;
+}
+.peer-tooltip strong {
+  color: var(--magenta-venom);
+  display: block;
+  margin-bottom: 6px;
+  font-family: 'Orbitron', sans-serif;
+  letter-spacing: 1px;
+}
+.peer-tooltip .meta {
+  color: var(--text-dim);
+  font-size: 8px;
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255,255,255,0.05);
+}
+.peer-menu-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+.peer-menu-actions button {
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  background: rgba(255, 0, 170, 0.08);
+  border: 1px solid rgba(255, 0, 170, 0.25);
+  color: var(--text-bright);
+}
+.peer-menu-actions button:hover { background: rgba(255, 0, 170, 0.16); }
+.peer-menu-actions button.danger {
+  background: rgba(255, 0, 50, 0.08);
+  border-color: rgba(255, 0, 50, 0.3);
+  color: var(--blood-fresh);
+}
+.peer-menu-actions button.ok {
+  background: rgba(0, 255, 100, 0.08);
+  border-color: rgba(0, 255, 100, 0.3);
+  color: var(--acid-green);
+}
+.peer-menu-actions button.warn {
+  background: rgba(255, 136, 0, 0.08);
+  border-color: rgba(255, 136, 0, 0.3);
+  color: var(--toxic-orange);
+}
+
+.dry-tests-row {
+  margin: 8px 0 10px;
+  padding: 6px;
+  border: 1px solid rgba(0, 255, 100, 0.18);
+  background: rgba(0, 255, 100, 0.04);
+}
+.dry-tests-title {
+  color: var(--acid-green);
+  font-size: 8px;
+  letter-spacing: 2px;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+.dry-tests-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dry-test-chip {
+  padding: 4px 6px;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border: 1px solid rgba(0, 255, 100, 0.22);
+  background: rgba(0, 255, 100, 0.06);
+  color: var(--acid-green);
+  cursor: pointer;
+}
+.dry-test-chip:hover { background: rgba(0, 255, 100, 0.14); }
 
 /* Event log */
 .event-log { font-size: 9px; line-height: 1.6; }
@@ -860,6 +968,16 @@ body {
 let ws = null;
 let reconnectInterval = 3000;
 let connStatus = document.getElementById('conn-status');
+let topTabSpecs = [
+  { id: 'discovery', label: 'DISCOVERY', active: true },
+  { id: 'integrations', label: 'INTEGRATIONS' },
+  { id: 'scheduler', label: 'SCHEDULER' },
+  { id: 'terminal', label: 'TERMINAL' },
+  { id: 'bridge', label: 'BRIDGE' },
+];
+let activePeerDetail = null;
+let dryTestRows = [];
+let forgedKnifeCount = 0;
 
 function connectWS() {
   ws = new WebSocket('ws://localhost:8765');
@@ -889,6 +1007,7 @@ function connectWS() {
 }
 
 function handleWSMessage(data) {
+  const payload = data && (data.data || data.payload || data);
   if (data.type === 'pong') return;
   if (data.type === 'connected') {
     addEvent(data.message, 'ok');
@@ -937,9 +1056,39 @@ function handleWSMessage(data) {
     applyHoloUpdate(data.data || data);
     return;
   }
+  if (data.type === 'gui_layout_snapshot') {
+    if (payload && payload.active_tab) {
+      mainTab = payload.active_tab;
+    }
+    rebuildTopTabs(payload);
+    if (payload && payload.default_category) {
+      ensureCategoryTab(payload.default_category);
+    }
+    addEvent('GUI layout snapshot applied', 'ok');
+    return;
+  }
+  if (data.type === 'gui_tab_spawned') {
+    ensureCategoryTab(payload && (payload.tab || payload));
+    addEvent('GUI tab spawned', 'info');
+    return;
+  }
+  if (data.type === 'tool_forged') {
+    registerKnife(payload && (payload.tool || payload), { tooltip: true });
+    addEvent('Forged tool registered', 'ok');
+    return;
+  }
+  if (data.type === 'lab_spawned') {
+    registerDryTests(payload && (payload.lab || payload));
+    addEvent('Dry tests row refreshed', 'ok');
+    return;
+  }
+  if (data.type === 'holo_peer_detail') {
+    showPeerInteractionMenu(payload && (payload.peer || payload), payload && payload.x, payload && payload.y);
+    return;
+  }
   if (data.type === 'audit_report_ready') {
     hideProgress();
-    showReport(data.data.report || data.report || 'Report ready');
+    openAuditReportModal(payload);
     addEvent('REPORT READY — post-audit deliverable generated', 'ok');
     return;
   }
@@ -980,6 +1129,169 @@ function handleWSMessage(data) {
   }
   addEvent('Received: ' + data.type, 'info');
 }
+
+function normalizeTabSpec(tab, index) {
+  if (typeof tab === 'string') {
+    return { id: tab, label: tab.toUpperCase(), active: false };
+  }
+  const id = (tab && (tab.id || tab.key || tab.slug || tab.name)) || `tab-${index}`;
+  const label = (tab && (tab.label || tab.title || tab.name || tab.text)) || id.toUpperCase();
+  return {
+    ...tab,
+    id,
+    label,
+    active: !!(tab && tab.active),
+  };
+}
+
+function rebuildTopTabs(snapshot) {
+  const tabs = (snapshot && (snapshot.tabs || snapshot.top_tabs || (snapshot.layout && snapshot.layout.tabs))) || topTabSpecs;
+  if (!Array.isArray(tabs) || tabs.length === 0) {
+    renderTopTabs(topTabSpecs);
+    return;
+  }
+  topTabSpecs = tabs.map(normalizeTabSpec);
+  if (!topTabSpecs.some(t => t.id === mainTab)) {
+    mainTab = topTabSpecs[0].id;
+  }
+  renderTopTabs(topTabSpecs);
+}
+
+function ensureCategoryTab(tab) {
+  const spec = normalizeTabSpec(tab || {}, topTabSpecs.length);
+  const exists = topTabSpecs.some(t => t.id === spec.id);
+  if (!exists) {
+    topTabSpecs.push({ ...spec, active: false });
+  } else {
+    topTabSpecs = topTabSpecs.map(t => t.id === spec.id ? { ...t, ...spec } : t);
+  }
+  renderTopTabs(topTabSpecs);
+  return spec;
+}
+
+function renderTopTabs(tabs) {
+  const container = document.querySelector('.nav-tabs');
+  if (!container) return;
+  container.innerHTML = tabs.map(tab => `
+    <div class="nav-tab${tab.id === mainTab ? ' active' : ''}" onclick='switchMainTab(this, ${JSON.stringify(tab.id)})'>${tab.label}</div>
+  `).join('');
+}
+
+function registerKnife(knife, options = {}) {
+  const spec = typeof knife === 'string' ? { name: knife } : (knife || {});
+  const tooltipMeta = spec.tooltip && typeof spec.tooltip === 'object'
+    ? spec.tooltip.meta || spec.tooltip.details || spec.tooltip.text || spec.tooltip.description
+    : spec.tooltip;
+  const entry = {
+    name: spec.name || spec.label || `FORGED-${String(++forgedKnifeCount).padStart(2, '0')}`,
+    desc: spec.desc || spec.description || 'Forged tool registered from a CP-15 websocket event.',
+    meta: spec.meta || tooltipMeta || spec.details || 'FORGED: YES | SOURCE: WS | STATUS: ACTIVE',
+  };
+  KNIFE_DATA.push(entry);
+  if (options.tooltip) {
+    addEvent('Knife forged: ' + entry.name, 'ok');
+  }
+  if (leftTab === 'blades') {
+    renderLeftPanel();
+  }
+  return entry;
+}
+
+function normalizeDryRow(row, index) {
+  if (typeof row === 'string') {
+    return { name: row, status: 'READY', action: '' };
+  }
+  return {
+    name: row && (row.name || row.label || row.title) || `DRY TEST ${index + 1}`,
+    status: (row && (row.status || row.state)) || 'READY',
+    action: row && (row.action || row.cmd || row.command) || '',
+    target: row && (row.target || row.env || row.endpoint) || '',
+  };
+}
+
+function registerDryTests(lab) {
+  const rows = (lab && (lab.tests || lab.rows || lab.items || lab.dry_tests)) || [];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    dryTestRows = lab ? [normalizeDryRow(lab, 0)] : [];
+  } else {
+    dryTestRows = rows.map(normalizeDryRow);
+  }
+  if (leftTab === 'dry') {
+    renderLeftPanel();
+  }
+}
+
+function runDryTest(row) {
+  if (!row) return;
+  const action = row.action || 'dry_test';
+  const params = {};
+  if (row.target) params.target = row.target;
+  if (row.name) params.name = row.name;
+  sendCmd(action, params);
+}
+
+function runDryTestFromIndex(index) {
+  runDryTest(dryTestRows[index]);
+}
+
+function openAuditReportModal(report) {
+  const path = report && (report.path || report.url || report.location || report.file || 'stub://audit/report');
+  const content = report && (report.report || report.content || report.body || report.summary) || 'Audit report ready.';
+  showReport(`AUDIT REPORT READY\n\nPath: ${path}\n\n${content}`);
+}
+
+function showPeerInteractionMenu(peer, x, y) {
+  if (!peer) {
+    hidePeerTooltip();
+    return;
+  }
+  activePeerDetail = peer;
+  let el = document.getElementById('peer-tooltip');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'peer-tooltip';
+    el.className = 'peer-tooltip';
+    document.body.appendChild(el);
+  }
+  const px = Number.isFinite(x) ? x : (window.innerWidth / 2);
+  const py = Number.isFinite(y) ? y : (window.innerHeight / 2);
+  el.style.left = Math.min(px + 12, window.innerWidth - 300) + 'px';
+  el.style.top = Math.min(py + 12, window.innerHeight - 220) + 'px';
+  el.style.display = 'block';
+  el.innerHTML = `
+    <strong>${peer.name || peer.id || 'PEER'}</strong>
+    <div>${peer.task || 'Awaiting assignment'}</div>
+    <div class="meta">${(peer.stance || 'PURPLE').toUpperCase()} | ${String(peer.state || 'IDLE').toUpperCase()}</div>
+    <div class="peer-menu-actions">
+      <button class="ok" onclick="inspectPeerAction()">INSPECT</button>
+      <button class="danger" onclick="abortPeerAction()">ABORT</button>
+      <button class="warn" onclick="tracePeerAction()">TRACE</button>
+      <button onclick="pinPeerAction()">PIN</button>
+    </div>
+  `;
+}
+
+function hidePeerTooltip() {
+  const el = document.getElementById('peer-tooltip');
+  if (el) el.style.display = 'none';
+  activePeerDetail = null;
+}
+
+function sendPeerAction(action) {
+  if (!activePeerDetail) return;
+  const peerId = activePeerDetail.id || activePeerDetail.peer_id || activePeerDetail.name;
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ action: 'holo_peer_action', peer: peerId, peer_action: action }));
+    addEvent(`Peer action dispatched: ${action.toUpperCase()} (${peerId})`, 'info');
+    return;
+  }
+  addEvent(`Peer action stub: ${action.toUpperCase()} (${peerId})`, 'warn');
+}
+
+function inspectPeerAction() { sendPeerAction('inspect'); }
+function abortPeerAction() { sendPeerAction('abort'); }
+function tracePeerAction() { sendPeerAction('trace'); }
+function pinPeerAction() { sendPeerAction('pin'); }
 
 function sendCmd(action, params = {}) {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -1030,6 +1342,7 @@ function switchMainTab(el, tab) {
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
   mainTab = tab;
+  renderTopTabs(topTabSpecs);
 }
 
 // ===== LEFT PANEL RENDERERS =====
@@ -1077,6 +1390,16 @@ function renderLeftPanel() {
   } else if (leftTab === 'dry') {
     body.innerHTML = `
       <div style="margin-bottom:10px; color:var(--acid-green); font-size:9px; letter-spacing:1px;">// DUMMY TARGET ENVIRONMENTS</div>
+      ${dryTestRows.length ? `
+      <div class="dry-tests-row">
+        <div class="dry-tests-title">DRY TESTS</div>
+        <div class="dry-tests-chips">
+          ${dryTestRows.map((row, idx) => `
+            <button class="dry-test-chip" onclick="runDryTestFromIndex(${idx})">${row.name} · ${row.status}</button>
+          `).join('')}
+        </div>
+      </div>
+      ` : ''}
       ${['Web Application (DVWA)', 'API Server (Postman Echo)', 'Android Emulator (AVD)', 'iOS Simulator (Xcode)', 'Zebra Firmware (Mock)', 'POS Terminal (Sim)', 'Network Stack (Mininet)', 'Auth Service (Keycloak)'].map(t => `
         <div class="knife-item" style="cursor:pointer;" onclick="sendCmd('dry_dummy', {target:'${t}'})">
           <div class="knife-icon"><div class="knife-blade" style="background:linear-gradient(180deg,var(--acid-green),transparent)"></div><div class="knife-handle"></div></div>
@@ -1428,22 +1751,13 @@ function applyHoloUpdate(data){
 }
 
 function showPeerTooltip(peer, x, y){
-  let el=document.getElementById('peer-tooltip');
-  if(!el){
-    el=document.createElement('div');
-    el.id='peer-tooltip';
-    el.className='knife-tooltip peer-tooltip';
-    document.body.appendChild(el);
-  }
-  el.style.display='block';
-  el.style.left=(x+12)+'px';
-  el.style.top=(y+12)+'px';
-  el.innerHTML=`<strong>${peer.name}</strong><p>${peer.task||'Awaiting assignment'}</p><div class="meta">${peer.stance||'PURPLE'} | ${peer.state}</div>`;
+  showPeerInteractionMenu(peer, x, y);
 }
 
 function hidePeerTooltip(){
   const el=document.getElementById('peer-tooltip');
   if(el) el.style.display='none';
+  activePeerDetail = null;
 }
 
 function updateMetricsSim(){
@@ -1545,6 +1859,7 @@ addEvent('BIOTEKENGINE v3.0 Nervous System online', 'ok');
 
 renderLeftPanel();
 renderRightPanel();
+renderTopTabs(topTabSpecs);
 connectWS();
 draw();
 </script>

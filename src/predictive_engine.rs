@@ -737,7 +737,7 @@ impl PredictiveEngine {
             .unwrap_or(0.5)
     }
 
-    fn generate_mock_timeseries(&self, days: usize) -> Vec<(DateTime<Utc>, f64)> {
+    pub fn generate_mock_timeseries(&self, days: usize) -> Vec<(DateTime<Utc>, f64)> {
         let mut rng = thread_rng();
         let mut data = Vec::new();
         let mut value: f64 = 0.5;

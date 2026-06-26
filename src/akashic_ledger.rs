@@ -189,12 +189,13 @@ impl AkashicLedger {
         }
 
         let source_lineage = self.excavate_lineage(source_hash).await?;
+        let source_root_domain = source_lineage.last().map(|t| t.domain.clone()).unwrap_or_default();
 
         // Transform each thought into the target domain while preserving causal structure
         let mut grafted = Vec::new();
         let mut previous_hash = String::new();
 
-        for thought in source_lineage {
+        for thought in &source_lineage {
             let grafted_thought = CausalThought {
                 id: format!("graft-{}", uuid::Uuid::new_v4()),
                 timestamp: Utc::now().to_rfc3339(),
@@ -234,7 +235,7 @@ impl AkashicLedger {
         }
 
         warn!("📜 CAUSAL GRAFT: {} thoughts from {} transplanted to {} | Root: {}", 
-            grafted.len(), source_lineage.last().map(|t| t.domain.clone()).unwrap_or_default(), 
+            grafted.len(), source_root_domain, 
             target_domain, &source_hash[..16]);
 
         Ok(grafted)

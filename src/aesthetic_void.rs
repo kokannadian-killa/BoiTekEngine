@@ -21,6 +21,7 @@ use anyhow::Result;
 use log::{info, debug, warn};
 use chrono::Utc;
 use rand::{thread_rng, Rng};
+use sha2::Digest;
 
 /// An aesthetic evaluation of a solution, algorithm, or artifact.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -194,7 +195,7 @@ impl AestheticVoid {
         if bytes.len() < 4 { return 0.5; }
 
         // Check for self-similarity (repeated patterns at different scales)
-        let mut pattern_matches = 0;
+        let mut pattern_matches = 0.0;
         for window_size in [2, 4, 8] {
             let mut patterns = HashMap::new();
             for window in bytes.windows(window_size) {
@@ -260,13 +261,13 @@ impl AestheticVoid {
             SubjectType::AttackChain => {
                 // Generate a poem from the attack sequence
                 let steps = code.lines().count();
-                format!("EPIC VERSE: "The {}fold Path of {}" — {} stanzas of adversarial poetry, each step a verse in the saga of penetration. Beauty: {:.2}", 
+                format!("EPIC VERSE: \"The {}fold Path of {}\" — {} stanzas of adversarial poetry, each step a verse in the saga of penetration. Beauty: {:.2}", 
                     steps, subject, steps, beauty)
             }
             SubjectType::NetworkPattern => {
                 // Generate a symphony from packet timing
                 let tempo = 60 + (beauty * 120.0) as u32;
-                format!("SYMPHONY IN {} BPM: "The {} Concerto" — {} movements representing handshake, transfer, and closure. Beauty: {:.2}", 
+                format!("SYMPHONY IN {} BPM: \"The {} Concerto\" — {} movements representing handshake, transfer, and closure. Beauty: {:.2}", 
                     tempo, subject, 3, beauty)
             }
             _ => {

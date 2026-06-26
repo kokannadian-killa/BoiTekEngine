@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use tokio::sync::{mpsc, RwLock};
 use tokio::time::{sleep, timeout};
 use serde_json::json;
@@ -142,7 +143,7 @@ impl WebhookEndpoint {
     }
 
     pub fn with_basic_auth(mut self, user: &str, pass: &str) -> Self {
-        let creds = base64::encode(format!("{}:{}", user, pass));
+        let creds = STANDARD.encode(format!("{}:{}", user, pass));
         self.headers.insert("Authorization".to_string(), format!("Basic {}", creds));
         self
     }
@@ -198,8 +199,8 @@ impl WebhookDispatcher {
     }
 
     pub async fn add_endpoint(&self, endpoint: WebhookEndpoint) {
-        self.endpoints.write().await.push(endpoint);
         info!("Webhook endpoint registered: {} -> {}", endpoint.name, endpoint.url);
+        self.endpoints.write().await.push(endpoint);
     }
 
     pub fn sender(&self) -> mpsc::Sender<WebhookEvent> {
@@ -223,6 +224,7 @@ impl WebhookDispatcher {
                 let eps = endpoints.read().await.clone();
 
                 for ep in eps {
+                    let event_type = event_type.clone();
                     if !ep.accepts_event(&event_type) {
                         continue;
                     }
