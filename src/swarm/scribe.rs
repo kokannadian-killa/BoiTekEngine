@@ -2,7 +2,8 @@ use crate::config::Config;
 use crate::hypergraph_cortex::{Finding, HypergraphCortex};
 use crate::pos_audit::{PosAudit, PosAuditSection};
 use crate::report_generator::{
-    EngagementPackOptions, EngagementPackResult, ReportGenerator, ServiceTier,
+    EngagementPackOptions, EngagementPackResult, ProbabilitySummary, ReportGenerator,
+    ServiceTier,
 };
 
 pub struct AuditCompleteEvent<'a> {
@@ -56,6 +57,7 @@ impl ScribeBot {
             "chain_of_custody",
             "tier_templates",
             "pos_section_merge",
+            "probability_outlook",
         ]
     }
 
@@ -100,6 +102,7 @@ impl ScribeBot {
                 tier,
                 pos_section: Some(pos_section),
                 export_pdf: event.export_pdf,
+                probability_summary: None,
             },
         )
     }
@@ -126,6 +129,7 @@ impl ScribeBot {
             tier,
             pos_section,
             export_pdf: false,
+            probability_summary: None,
         };
         self.report_generator.generate_engagement_pack_with_options(
             engagement_id,
@@ -142,7 +146,7 @@ impl ScribeBot {
 
 /// Websocket payload for `audit_report_ready` — Integrator imports from scribe.
 pub fn engagement_pack_ws_payload(pack: &EngagementPackResult) -> serde_json::Value {
-    serde_json::json!({
+    let mut payload = serde_json::json!({
         "engagement_id": pack.engagement_id,
         "report_root": pack.report_root,
         "tier": pack.tier.label(),
@@ -154,6 +158,204 @@ pub fn engagement_pack_ws_payload(pack: &EngagementPackResult) -> serde_json::Va
         "tier_metadata_path": pack.tier_metadata_path,
         "pack_manifest_path": pack.pack_manifest_path,
         "pos_section_path": pack.pos_section_path,
+        "probability_outlook_path": pack.probability_outlook_path,
+        "probability_summary_path": pack.probability_summary_path,
         "pdf_path": pack.pdf_path,
-    })
+    });
+
+    if let Some(summary) = &pack.probability_summary {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert(
+                "probability_summary".to_string(),
+                serde_json::to_value(summary).unwrap_or(serde_json::Value::Null),
+            );
+        }
+    }
+
+    payload
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::hypergraph_cortex::HypergraphCortex;
+    use crate::report_generator::{
+        DominantBranchSummary, ProbabilitySeedSummary, ProbabilityVeinSummary,
+    };
+
+    fn test_config() -> Config {
+        Config {
+            genesis: crate::config::GenesisConfig {
+                introspection_interval: 60,
+            },
+            cortex: crate::config::CortexConfig {
+                data_dir: ".biotekengine/test_cortex".to_string(),
+            },
+            ai: crate::config::AIConfig {
+                ollama_url: "http://localhost:11434".to_string(),
+                model_name: "test-model".to_string(),
+                system_prompt: "test".to_string(),
+                timeout_secs: 30,
+            },
+            swarm: crate::config::SwarmConfig {
+                max_agents: 4,
+                default_timeout: 120,
+            },
+            vault: crate::config::VaultConfig {
+                key_path: ".biotekengine/test_vault.key".to_string(),
+                data_dir: ".biotekengine/test_vault".to_string(),
+            },
+        }
+    }
+
+    fn sample_probability_summary() -> ProbabilitySummary {
+        ProbabilitySummary {
+            engagement_id: Some("scribe_prob".into()),
+            mined_at: Some(chrono::Utc::now().to_rfc3339()),
+            top_veins: vec![ProbabilityVeinSummary {
+                id: "vein-1".into(),
+                vein_type: "TemporalGap".into(),
+                collapse_probability: 0.72,
+                estimated_value: 88.0,
+                evidence_count: 2,
+            }],
+            planted_seeds: vec![ProbabilitySeedSummary {
+                id: "seed-1".into(),
+                action: "RunProspectScan".into(),
+                confidence: 0.65,
+                target_time: "2026-06-27T00:00:00Z".into(),
+                detonated: false,
+            }],
+            dominant_branch: Some(DominantBranchSummary {
+                id: "branch-a".into(),
+                path: vec!["scan".into(), "validate".into()],
+                cumulative_probability: 0.61,
+                final_state: "qualified_lead".into(),
+            }),
+            prospect_timing_hint: Some("Engage within 48 hours".into()),
+            tree_entropy: Some(0.42),
+        }
+    }
+
+    #[test]
+    fn engagement_pack_ws_payload_includes_probability_paths() {
+        let summary = sample_probability_summary();
+        let payload = engagement_pack_ws_payload(&EngagementPackResult {
+            engagement_id: "e1".into(),
+            report_root: "/tmp/reports/e1".into(),
+            tier: ServiceTier::T2,
+            tier_metadata_path: "/tmp/reports/e1/tier_metadata.json".into(),
+            assessment: String::new(),
+            assessment_path: "/tmp/reports/e1/assessment.md".into(),
+            hardening_guide_path: "/tmp/reports/e1/hardening_guide.md".into(),
+            graph_json_path: "/tmp/reports/e1/graph_export.json".into(),
+            graph_dot_path: "/tmp/reports/e1/graph_export.dot".into(),
+            pos_section_path: None,
+            probability_outlook_path: Some("/tmp/reports/e1/probability_outlook.md".into()),
+            probability_summary_path: Some("/tmp/reports/e1/probability_summary.json".into()),
+            probability_summary: Some(summary),
+            pdf_path: None,
+            pack_manifest_path: "/tmp/reports/e1/pack_manifest.json".into(),
+        });
+
+        assert_eq!(
+            payload["probability_outlook_path"],
+            "/tmp/reports/e1/probability_outlook.md"
+        );
+        assert_eq!(
+            payload["probability_summary_path"],
+            "/tmp/reports/e1/probability_summary.json"
+        );
+        assert_eq!(payload["probability_summary"]["top_veins"][0]["id"], "vein-1");
+        assert_eq!(
+            payload["probability_summary"]["prospect_timing_hint"],
+            "Engage within 48 hours"
+        );
+    }
+
+    #[test]
+    fn engagement_pack_ws_payload_omits_inline_summary_when_absent() {
+        let payload = engagement_pack_ws_payload(&EngagementPackResult {
+            engagement_id: "e2".into(),
+            report_root: "/tmp/reports/e2".into(),
+            tier: ServiceTier::T1,
+            tier_metadata_path: "/tmp/reports/e2/tier_metadata.json".into(),
+            assessment: String::new(),
+            assessment_path: "/tmp/reports/e2/assessment.md".into(),
+            hardening_guide_path: "/tmp/reports/e2/hardening_guide.md".into(),
+            graph_json_path: "/tmp/reports/e2/graph_export.json".into(),
+            graph_dot_path: "/tmp/reports/e2/graph_export.dot".into(),
+            pos_section_path: None,
+            probability_outlook_path: Some("/tmp/reports/e2/probability_outlook.md".into()),
+            probability_summary_path: None,
+            probability_summary: None,
+            pdf_path: None,
+            pack_manifest_path: "/tmp/reports/e2/pack_manifest.json".into(),
+        });
+
+        assert!(payload.get("probability_summary").is_none());
+        assert_eq!(
+            payload["probability_outlook_path"],
+            "/tmp/reports/e2/probability_outlook.md"
+        );
+    }
+
+    #[test]
+    fn scribe_handle_audit_complete_resolves_probability_summary() {
+        let scribe = ScribeBot::new(&test_config());
+        let cortex = HypergraphCortex::new(&test_config()).expect("cortex init");
+        let summary = sample_probability_summary();
+        let pack = scribe.handle_audit_complete_with_options(
+            AuditCompleteEvent::basic("scribe_prob".into(), &[], &cortex),
+            EngagementPackOptions {
+                tier: ServiceTier::T2,
+                pos_section: None,
+                export_pdf: false,
+                probability_summary: Some(summary),
+            },
+        );
+
+        assert!(pack.assessment.contains("## Probability Outlook"));
+        assert!(pack.probability_summary_path.is_some());
+        assert!(pack.probability_summary.is_some());
+        let ws = engagement_pack_ws_payload(&pack);
+        assert!(ws.get("probability_summary").is_some());
+        assert_eq!(ws["probability_summary"]["top_veins"][0]["vein_type"], "TemporalGap");
+        let outlook = std::fs::read_to_string(pack.probability_outlook_path.as_ref().unwrap())
+            .expect("read outlook");
+        assert!(outlook.contains("TemporalGap"));
+        assert!(outlook.contains("Engage within 48 hours"));
+        let _ = std::fs::remove_dir_all(&pack.report_root);
+    }
+
+    #[test]
+    fn scribe_handle_audit_complete_loads_probability_from_disk() {
+        let scribe = ScribeBot::new(&test_config());
+        let cortex = HypergraphCortex::new(&test_config()).expect("cortex init");
+        let summary = sample_probability_summary();
+
+        let prob_dir = std::path::PathBuf::from(".biotekengine/probability");
+        std::fs::create_dir_all(&prob_dir).expect("create probability dir");
+        let snapshot_path = ProbabilitySummary::engagement_snapshot_path("disk_scribe");
+        std::fs::write(
+            &snapshot_path,
+            serde_json::to_string_pretty(&summary).expect("serialize summary"),
+        )
+        .expect("write snapshot");
+
+        let pack = scribe.handle_audit_complete(AuditCompleteEvent::basic(
+            "disk_scribe".into(),
+            &[],
+            &cortex,
+        ));
+
+        assert!(pack.probability_summary_path.is_some());
+        let outlook = std::fs::read_to_string(pack.probability_outlook_path.as_ref().unwrap())
+            .expect("read outlook");
+        assert!(outlook.contains("TemporalGap"));
+
+        let _ = std::fs::remove_dir_all(&pack.report_root);
+        let _ = std::fs::remove_file(&snapshot_path);
+    }
 }

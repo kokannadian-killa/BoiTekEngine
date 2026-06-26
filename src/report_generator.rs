@@ -100,11 +100,92 @@ pub struct TierMetadata {
     pub deliverables: Vec<String>,
 }
 
+/// Report-facing snapshot of probability mining outcomes (Integrator supplies JSON).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ProbabilitySummary {
+    pub engagement_id: Option<String>,
+    pub mined_at: Option<String>,
+    pub top_veins: Vec<ProbabilityVeinSummary>,
+    pub planted_seeds: Vec<ProbabilitySeedSummary>,
+    pub dominant_branch: Option<DominantBranchSummary>,
+    /// Human-readable engagement / prospect timing hint from mining rig.
+    pub prospect_timing_hint: Option<String>,
+    pub tree_entropy: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ProbabilityVeinSummary {
+    pub id: String,
+    pub vein_type: String,
+    pub collapse_probability: f64,
+    pub estimated_value: f64,
+    pub evidence_count: usize,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ProbabilitySeedSummary {
+    pub id: String,
+    pub action: String,
+    pub confidence: f64,
+    pub target_time: String,
+    pub detonated: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DominantBranchSummary {
+    pub id: String,
+    pub path: Vec<String>,
+    pub cumulative_probability: f64,
+    pub final_state: String,
+}
+
+impl ProbabilitySummary {
+    pub fn from_json_str(raw: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(raw)
+    }
+
+    pub fn load_from_path(path: &Path) -> Option<Self> {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+    }
+
+    /// Integrator-facing snapshot path keyed by engagement id.
+    pub fn engagement_snapshot_path(engagement_id: &str) -> PathBuf {
+        PathBuf::from(".biotekengine/probability").join(format!("summary_{engagement_id}.json"))
+    }
+
+    /// Latest mining snapshot when no engagement-specific file exists.
+    pub fn latest_snapshot_path() -> PathBuf {
+        PathBuf::from(".biotekengine/probability/last_summary.json")
+    }
+
+    /// Resolve summary from explicit options or on-disk Integrator snapshots.
+    pub fn resolve_for_engagement(
+        engagement_id: &str,
+        explicit: Option<&ProbabilitySummary>,
+    ) -> Option<Self> {
+        if let Some(summary) = explicit {
+            return Some(summary.clone());
+        }
+        for path in [
+            Self::engagement_snapshot_path(engagement_id),
+            Self::latest_snapshot_path(),
+        ] {
+            if let Some(summary) = Self::load_from_path(&path) {
+                return Some(summary);
+            }
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EngagementPackOptions {
     pub tier: ServiceTier,
     pub pos_section: Option<PosAuditSection>,
     pub export_pdf: bool,
+    pub probability_summary: Option<ProbabilitySummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -119,6 +200,10 @@ pub struct EngagementPackResult {
     pub graph_json_path: String,
     pub graph_dot_path: String,
     pub pos_section_path: Option<String>,
+    pub probability_outlook_path: Option<String>,
+    pub probability_summary_path: Option<String>,
+    /// Inline snapshot for `audit_report_ready` when Integrator/GUI skip disk reads.
+    pub probability_summary: Option<ProbabilitySummary>,
     pub pdf_path: Option<String>,
     pub pack_manifest_path: String,
 }
@@ -160,6 +245,10 @@ impl ReportGenerator {
         options: &EngagementPackOptions,
     ) -> EngagementPackResult {
         let engagement_id = Self::normalize_engagement_id(engagement_id);
+        let probability_summary = ProbabilitySummary::resolve_for_engagement(
+            &engagement_id,
+            options.probability_summary.as_ref(),
+        );
         let report_root = PathBuf::from(".biotekengine")
             .join("reports")
             .join(&engagement_id);
@@ -187,6 +276,7 @@ impl ReportGenerator {
             &severity_counts,
             options.tier,
             pos_markdown.as_deref(),
+            probability_summary.as_ref(),
         );
         let hardening_guide = if options.tier.includes_hardening_guide() {
             self.build_hardening_guide(&engagement_id, &sorted_findings, &severity_counts, options.tier)
@@ -202,6 +292,10 @@ impl ReportGenerator {
             options,
             &tier_metadata,
         );
+        let probability_outlook = self.build_probability_outlook_markdown(
+            &engagement_id,
+            probability_summary.as_ref(),
+        );
 
         let assessment_path = report_root.join("assessment.md");
         let hardening_path = report_root.join("hardening_guide.md");
@@ -209,6 +303,7 @@ impl ReportGenerator {
         let graph_json_path = report_root.join("graph_export.json");
         let tier_metadata_path = report_root.join("tier_metadata.json");
         let pack_manifest_path = report_root.join("pack_manifest.json");
+        let probability_outlook_path = report_root.join("probability_outlook.md");
 
         Self::write_artifact(&assessment_path, &assessment);
         Self::write_artifact(&hardening_path, &hardening_guide);
@@ -218,10 +313,19 @@ impl ReportGenerator {
             &tier_metadata_path,
             &serde_json::to_string_pretty(&tier_metadata).unwrap_or_default(),
         );
+        Self::write_artifact(&probability_outlook_path, &probability_outlook);
 
         let pos_section_path = options.pos_section.as_ref().map(|section| {
             let path = report_root.join("pos_audit.md");
             Self::write_artifact(&path, &section.render_markdown());
+            path.to_string_lossy().into_owned()
+        });
+        let probability_summary_path = probability_summary.as_ref().map(|summary| {
+            let path = report_root.join("probability_summary.json");
+            Self::write_artifact(
+                &path,
+                &serde_json::to_string_pretty(summary).unwrap_or_default(),
+            );
             path.to_string_lossy().into_owned()
         });
         let pdf_path = if options.export_pdf {
@@ -242,6 +346,8 @@ impl ReportGenerator {
                 "graph_dot": graph_dot_path.to_string_lossy(),
                 "tier_metadata": tier_metadata_path.to_string_lossy(),
                 "pos_section": pos_section_path,
+                "probability_outlook": probability_outlook_path.to_string_lossy(),
+                "probability_summary": probability_summary_path,
                 "pdf": pdf_path,
             },
             "export_hooks": {
@@ -262,6 +368,11 @@ impl ReportGenerator {
             graph_json_path: graph_json_path.to_string_lossy().into_owned(),
             graph_dot_path: graph_dot_path.to_string_lossy().into_owned(),
             pos_section_path,
+            probability_outlook_path: Some(
+                probability_outlook_path.to_string_lossy().into_owned(),
+            ),
+            probability_summary_path,
+            probability_summary,
             pdf_path,
             pack_manifest_path: pack_manifest_path.to_string_lossy().into_owned(),
         }
@@ -280,6 +391,7 @@ impl ReportGenerator {
         if tier.includes_predictive_threats() {
             deliverables.push("Predictive threat analysis".to_string());
         }
+        deliverables.push("Probability Outlook (veins, seeds, dominant branch)".to_string());
         if tier.includes_executive_briefing() {
             deliverables.push("Executive briefing outline".to_string());
         }
@@ -373,6 +485,7 @@ impl ReportGenerator {
         severity_counts: &BTreeMap<&'static str, usize>,
         tier: ServiceTier,
         pos_section: Option<&str>,
+        probability_summary: Option<&ProbabilitySummary>,
     ) -> String {
         let generated_at = Utc::now().to_rfc3339();
         let mut output = String::new();
@@ -456,6 +569,49 @@ impl ReportGenerator {
             output.push_str("## Predictive Threats\n");
             output.push_str("- Review graph export for forward-looking attack chains.\n\n");
         }
+
+        output.push_str("## Probability Outlook\n");
+        if let Some(summary) = probability_summary {
+            if let Some(mined_at) = &summary.mined_at {
+                output.push_str(&format!("- Last mined: `{}`\n", mined_at));
+            }
+            if let Some(hint) = &summary.prospect_timing_hint {
+                output.push_str(&format!("- Prospect timing: {}\n", hint));
+            }
+            output.push_str(&format!("- Top veins: {}\n", summary.top_veins.len()));
+            output.push_str(&format!(
+                "- Planted seeds: {}\n",
+                summary.planted_seeds.len()
+            ));
+            if let Some(branch) = &summary.dominant_branch {
+                output.push_str(&format!(
+                    "- Dominant branch: `{}` ({:.0}% → {})\n",
+                    branch.id,
+                    branch.cumulative_probability * 100.0,
+                    branch.final_state
+                ));
+            }
+            if let Some(entropy) = summary.tree_entropy {
+                output.push_str(&format!("- Tree entropy: `{:.3}`\n", entropy));
+            }
+            for vein in summary.top_veins.iter().take(3) {
+                output.push_str(&format!(
+                    "  - Vein `{}` [{}]: {:.0}% collapse, {} evidence item(s)\n",
+                    vein.id,
+                    vein.vein_type,
+                    vein.collapse_probability * 100.0,
+                    vein.evidence_count
+                ));
+            }
+        } else {
+            output.push_str("- No probability mining snapshot was available for this engagement.\n");
+            output.push_str("- Run `mine` or `mine-prospect` before report generation to populate outlook data.\n");
+        }
+        output.push_str(&format!(
+            "- Full outlook artifact: `.biotekengine/reports/{}/probability_outlook.md`\n\n",
+            engagement_id
+        ));
+
         if tier.includes_retainer_sla() {
             output.push_str("## Continuous Guardian SLA\n");
             output.push_str("- Monthly scan cycle with priority patch generation.\n\n");
@@ -480,6 +636,116 @@ impl ReportGenerator {
                 engagement_id
             ));
         }
+        output.push_str(&format!(
+            "- Probability outlook: `.biotekengine/reports/{}/probability_outlook.md`\n",
+            engagement_id
+        ));
+        if probability_summary.is_some() {
+            output.push_str(&format!(
+                "- Probability summary JSON: `.biotekengine/reports/{}/probability_summary.json`\n",
+                engagement_id
+            ));
+        }
+        output
+    }
+
+    fn build_probability_outlook_markdown(
+        &self,
+        engagement_id: &str,
+        summary: Option<&ProbabilitySummary>,
+    ) -> String {
+        let mut output = String::new();
+        output.push_str("# Probability Outlook\n\n");
+        output.push_str(&format!("**Engagement ID:** `{}`\n\n", engagement_id));
+
+        let Some(summary) = summary else {
+            output.push_str(
+                "No probability mining snapshot was available for this engagement.\n\n\
+                 Run `mine` or `mine-prospect` before report generation to populate veins, \
+                 planted seeds, and dominant branch data.\n",
+            );
+            return output;
+        };
+
+        if let Some(mined_at) = &summary.mined_at {
+            output.push_str(&format!("**Last mined:** `{}`\n", mined_at));
+        }
+        if let Some(hint) = &summary.prospect_timing_hint {
+            output.push_str(&format!("**Prospect timing:** {}\n", hint));
+        }
+        if let Some(entropy) = summary.tree_entropy {
+            output.push_str(&format!("**Tree entropy:** `{:.3}`\n", entropy));
+        }
+        output.push('\n');
+
+        output.push_str("## Top Veins\n");
+        if summary.top_veins.is_empty() {
+            output.push_str("- No veins recorded.\n\n");
+        } else {
+            for (idx, vein) in summary.top_veins.iter().enumerate() {
+                output.push_str(&format!(
+                    "{}. **{}** (`{}`)\n",
+                    idx + 1,
+                    vein.vein_type,
+                    vein.id
+                ));
+                output.push_str(&format!(
+                    "   - Collapse probability: `{:.0}%`\n",
+                    vein.collapse_probability * 100.0
+                ));
+                output.push_str(&format!(
+                    "   - Estimated value: `{:.1}`\n",
+                    vein.estimated_value
+                ));
+                output.push_str(&format!(
+                    "   - Evidence items: `{}`\n\n",
+                    vein.evidence_count
+                ));
+            }
+        }
+
+        output.push_str("## Planted Seeds\n");
+        if summary.planted_seeds.is_empty() {
+            output.push_str("- No seeds planted.\n\n");
+        } else {
+            for (idx, seed) in summary.planted_seeds.iter().enumerate() {
+                output.push_str(&format!(
+                    "{}. **{}** (`{}`)\n",
+                    idx + 1,
+                    seed.action,
+                    seed.id
+                ));
+                output.push_str(&format!(
+                    "   - Confidence: `{:.0}%`\n",
+                    seed.confidence * 100.0
+                ));
+                output.push_str(&format!(
+                    "   - Target time: `{}`\n",
+                    seed.target_time
+                ));
+                output.push_str(&format!(
+                    "   - Detonated: `{}`\n\n",
+                    seed.detonated
+                ));
+            }
+        }
+
+        output.push_str("## Dominant Branch\n");
+        if let Some(branch) = &summary.dominant_branch {
+            output.push_str(&format!("- Branch ID: `{}`\n", branch.id));
+            output.push_str(&format!(
+                "   - Cumulative probability: `{:.0}%`\n",
+                branch.cumulative_probability * 100.0
+            ));
+            output.push_str(&format!("   - Final state: `{}`\n", branch.final_state));
+            if !branch.path.is_empty() {
+                output.push_str(&format!("   - Path: {}\n", branch.path.join(" → ")));
+            }
+            output.push('\n');
+        } else {
+            output.push_str("- No dominant branch collapsed yet.\n\n");
+        }
+
         output
     }
 
@@ -640,6 +906,7 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::pos_audit::{PosAudit, TerminalProfile};
+    use std::path::PathBuf;
 
     fn sample_finding(id: &str, severity: Severity) -> Finding {
         Finding {
@@ -714,10 +981,153 @@ mod tests {
                 tier: ServiceTier::T2,
                 pos_section: Some(section),
                 export_pdf: false,
+                probability_summary: None,
             },
         );
         assert!(pack.assessment.contains("## POS / Retail Terminal Audit"));
         assert!(pack.pos_section_path.is_some());
         let _ = std::fs::remove_dir_all(&pack.report_root);
+    }
+
+    fn sample_probability_summary() -> ProbabilitySummary {
+        ProbabilitySummary {
+            engagement_id: Some("prob_test".into()),
+            mined_at: Some(Utc::now().to_rfc3339()),
+            top_veins: vec![
+                ProbabilityVeinSummary {
+                    id: "vein-1".into(),
+                    vein_type: "TemporalGap".into(),
+                    collapse_probability: 0.72,
+                    estimated_value: 100.0,
+                    evidence_count: 3,
+                },
+                ProbabilityVeinSummary {
+                    id: "vein-2".into(),
+                    vein_type: "EntropyGradient".into(),
+                    collapse_probability: 0.55,
+                    estimated_value: 42.0,
+                    evidence_count: 1,
+                },
+            ],
+            planted_seeds: vec![ProbabilitySeedSummary {
+                id: "seed-1".into(),
+                action: "RunProspectScan".into(),
+                confidence: 0.68,
+                target_time: "2026-06-27T00:00:00Z".into(),
+                detonated: false,
+            }],
+            dominant_branch: Some(DominantBranchSummary {
+                id: "branch-main".into(),
+                path: vec!["prospect".into(), "qualify".into()],
+                cumulative_probability: 0.64,
+                final_state: "engaged_client".into(),
+            }),
+            prospect_timing_hint: Some("Contact within 48 hours".into()),
+            tree_entropy: Some(0.38),
+        }
+    }
+
+    #[test]
+    fn engagement_pack_always_writes_probability_outlook() {
+        let generator = ReportGenerator::new(&test_config());
+        let cortex = HypergraphCortex::new(&test_config()).expect("cortex init");
+        let pack = generator.generate_engagement_pack("outlook_empty", &[], &cortex);
+
+        assert!(pack.probability_outlook_path.is_some());
+        assert!(pack.assessment.contains("## Probability Outlook"));
+        assert!(pack.probability_summary_path.is_none());
+
+        let outlook_path = pack.probability_outlook_path.as_ref().unwrap();
+        let outlook = std::fs::read_to_string(outlook_path).expect("read outlook");
+        assert!(outlook.contains("# Probability Outlook"));
+        assert!(outlook.contains("No probability mining snapshot"));
+
+        let manifest = std::fs::read_to_string(&pack.pack_manifest_path).expect("read manifest");
+        assert!(manifest.contains("probability_outlook"));
+
+        let _ = std::fs::remove_dir_all(&pack.report_root);
+    }
+
+    #[test]
+    fn engagement_pack_includes_probability_summary() {
+        let generator = ReportGenerator::new(&test_config());
+        let cortex = HypergraphCortex::new(&test_config()).expect("cortex init");
+        let summary = sample_probability_summary();
+        let pack = generator.generate_engagement_pack_with_options(
+            "prob_test",
+            &[sample_finding("f-1", Severity::Medium)],
+            &cortex,
+            &EngagementPackOptions {
+                tier: ServiceTier::T2,
+                pos_section: None,
+                export_pdf: false,
+                probability_summary: Some(summary),
+            },
+        );
+
+        assert!(pack.assessment.contains("## Probability Outlook"));
+        assert!(pack.assessment.contains("Contact within 48 hours"));
+        assert!(pack.assessment.contains("TemporalGap"));
+        assert!(pack.probability_summary_path.is_some());
+        assert_eq!(
+            pack.probability_summary
+                .as_ref()
+                .and_then(|s| s.prospect_timing_hint.as_deref()),
+            Some("Contact within 48 hours")
+        );
+
+        let outlook = std::fs::read_to_string(pack.probability_outlook_path.as_ref().unwrap())
+            .expect("read outlook");
+        assert!(outlook.contains("## Top Veins"));
+        assert!(outlook.contains("## Planted Seeds"));
+        assert!(outlook.contains("## Dominant Branch"));
+        assert!(outlook.contains("branch-main"));
+        assert!(outlook.contains("Contact within 48 hours"));
+
+        let summary_json =
+            std::fs::read_to_string(pack.probability_summary_path.as_ref().unwrap())
+                .expect("read summary json");
+        assert!(summary_json.contains("\"vein-1\""));
+
+        let _ = std::fs::remove_dir_all(&pack.report_root);
+    }
+
+    #[test]
+    fn engagement_pack_resolves_probability_from_disk() {
+        let generator = ReportGenerator::new(&test_config());
+        let cortex = HypergraphCortex::new(&test_config()).expect("cortex init");
+        let summary = sample_probability_summary();
+
+        let prob_dir = PathBuf::from(".biotekengine/probability");
+        std::fs::create_dir_all(&prob_dir).expect("create probability dir");
+        let snapshot_path = ProbabilitySummary::engagement_snapshot_path("disk_prob");
+        std::fs::write(
+            &snapshot_path,
+            serde_json::to_string_pretty(&summary).expect("serialize summary"),
+        )
+        .expect("write snapshot");
+
+        let pack = generator.generate_engagement_pack_with_options(
+            "disk_prob",
+            &[],
+            &cortex,
+            &EngagementPackOptions {
+                tier: ServiceTier::T1,
+                pos_section: None,
+                export_pdf: false,
+                probability_summary: ProbabilitySummary::resolve_for_engagement(
+                    "disk_prob",
+                    None,
+                ),
+            },
+        );
+
+        assert!(pack.probability_summary_path.is_some());
+        let outlook = std::fs::read_to_string(pack.probability_outlook_path.as_ref().unwrap())
+            .expect("read outlook");
+        assert!(outlook.contains("EntropyGradient"));
+
+        let _ = std::fs::remove_dir_all(&pack.report_root);
+        let _ = std::fs::remove_file(&snapshot_path);
     }
 }

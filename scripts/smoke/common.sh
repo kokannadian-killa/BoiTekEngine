@@ -72,9 +72,22 @@ run_cli() {
     return 1
 }
 
+cli_has_subcommand() {
+    local sub="$1"
+    local help_out
+    set +e
+    help_out=$("$BIN" --help 2>&1)
+    set -e
+    echo "$help_out" | grep -qE "(^|[[:space:]])${sub}([[:space:]]|$)"
+}
+
 run_cli_if_available() {
     local label="$1"
     shift
+    if ! cli_has_subcommand "${1%% *}"; then
+        skip "$label — not in binary yet"
+        return 0
+    fi
     local out ec
     set +e
     out=$("$BIN" "$@" 2>&1)
@@ -91,6 +104,45 @@ run_cli_if_available() {
     printf '       %s\n' "$(echo "$out" | tail -5)" >&2
     die "$label"
     return 1
+}
+
+run_cli_expect() {
+    local label="$1"
+    local pattern="$2"
+    shift 2
+    local out ec
+    set +e
+    out=$("$BIN" "$@" 2>&1)
+    ec=$?
+    set -e
+    if (( ec != 0 )); then
+        printf '       %s\n' "$(echo "$out" | tail -5)" >&2
+        die "$label (exit $ec)"
+        return 1
+    fi
+    if echo "$out" | grep -qiE "$pattern"; then
+        ok "$label"
+        return 0
+    fi
+    printf '       output tail: %s\n' "$(echo "$out" | tail -3)" >&2
+    die "$label — expected output matching /$pattern/"
+    return 1
+}
+
+# Run CLI and print combined stdout/stderr (caller checks exit code).
+run_cli_capture() {
+    local out ec
+    set +e
+    out=$("$BIN" "$@" 2>&1)
+    ec=$?
+    set -e
+    printf '%s' "$out"
+    return "$ec"
+}
+
+# First vein-* id from mine CLI output (deterministic hash ids).
+extract_first_vein_id() {
+    grep -oE 'vein-[0-9a-f]+' | head -1
 }
 
 wait_tcp() {
@@ -161,6 +213,37 @@ assert_report_pack() {
         return 1
     fi
     ok "reports pack — $(basename "$latest") has assessment, hardening, graph artifacts"
+}
+
+latest_report_dir() {
+    local reports_root="$ROOT/.biotekengine/reports"
+    [[ -d "$reports_root" ]] || return 1
+    find "$reports_root" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1
+}
+
+assert_probability_outlook() {
+    local latest
+    latest="$(latest_report_dir)" || true
+    if [[ -z "$latest" ]]; then
+        die "probability outlook — no engagement directories under .biotekengine/reports"
+        return 1
+    fi
+
+    local outlook="$latest/probability_outlook.md"
+    if [[ ! -f "$outlook" ]]; then
+        if ! cli_has_subcommand mine; then
+            skip "probability outlook — CP-PM-5 pending (mine CLI + ReportBuilder not in binary)"
+            return 0
+        fi
+        die "probability outlook — missing $outlook (run mine then report)"
+        return 1
+    fi
+
+    if ! grep -qi 'Probability Outlook' "$outlook"; then
+        die "probability outlook — Probability Outlook heading missing in $(basename "$latest")"
+        return 1
+    fi
+    ok "probability outlook — $(basename "$latest")/probability_outlook.md"
 }
 
 smoke_summary() {

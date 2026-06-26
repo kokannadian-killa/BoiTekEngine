@@ -90,6 +90,12 @@ All commands use the release binary or `cargo run --`:
 ./target/release/biotekengine predict-market <indicator>
 ./target/release/biotekengine predict-adoption <technology>
 
+# Probability mining (Phase PM — see docs/PROBABILITY_MINING.md)
+./target/release/biotekengine mine <domain> <target>          # CP-PM-2 wired
+./target/release/biotekengine mine-prospect <pattern>         # CP-PM-2 wired
+./target/release/biotekengine probability-stats                 # CP-PM-2 wired
+# CP-PM-3 pending Integrator: seed-propose <vein_id>, seed-list, vein-list
+
 # Business / POS
 ./target/release/biotekengine prospects
 ./target/release/biotekengine pos-audit <target>
@@ -161,7 +167,9 @@ curl -s http://localhost:9090/metrics | head
 
 ### Audit & Checkpoints
 
-- Integration matrix: `docs/CHECKPOINTS.md`
+- Integration matrix: `docs/CHECKPOINTS.md` (CP-55 complete; **Phase PM** CP-PM-1→5 active)
+- Probability mining design: `docs/PROBABILITY_MINING.md`
+- Active multitask roster: `docs/BUILD_ROLES.md`
 - OMEGA gap sign-off (CP-17): `docs/OMEGA_AUDIT.md`
 - Module graft map: `docs/MODULE_MANIFEST.md`
 

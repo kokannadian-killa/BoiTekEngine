@@ -37,7 +37,7 @@ cargo build --release
 | `postbuild.sh` | CP-31 | After release build; **no config** required |
 | `core.sh` | CP-31 | Config valid: init, model/lab CLI, dry-all, learn, reports |
 | `live.sh` | CP-32 | GUI :8080, WS :8765, metrics :9090, report WS event, dry-dummy CLI |
-| `future.sh` | CP-PM-2 | Stubs only — mine CLI checks commented until Integrator wires |
+| `future.sh` | CP-PM-2/5 | Probability mining: `mine`/`mine-prospect`/`probability-stats` (wired) → optional `seed-propose` (skips until CP-PM-3 CLI) → `report`; assert `probability_outlook.md` |
 
 ## Exit codes
 

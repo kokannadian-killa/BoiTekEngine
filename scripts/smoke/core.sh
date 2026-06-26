@@ -17,7 +17,4 @@ smoke_core() {
     run_cli "learn" learn
 
     assert_report_pack
-
-    # CP-PM-2 stubs (commented mine commands) — see scripts/smoke/future.sh
-    smoke_future_stubs
 }

@@ -1,6 +1,6 @@
 # BIOTEKENGINE Integration Checkpoints
 
-Build verified: `cargo build` succeeded at CP-28 baseline (`11fe902`); **CP-29 Integrator wiring pending** — re-verify after commit.
+Build verified: `cargo build` succeeded at CP-55 baseline; tag `checkpoint-cp55-full-vision-complete`. **Phase PM active** — CP-PM-1→5 on-disk progress documented in `docs/PROBABILITY_MINING.md`; matrix rows stay **PENDING** until Integrator applies tags `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete`.
 
 Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 
@@ -11,7 +11,7 @@ Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 | ID | Phase | Status | Evidence |
 |----|-------|--------|----------|
 | CP-0 | Backup + Git | DONE | Pre-integration tarball; git init on `master` |
-| CP-0.5 | GUI Ecosystem | DONE | `gui/biotekengine.html` (1552 lines); BIOTEKENGINE branding; `simulate()` removed; `applyLiveHolo()` + `holo_update` wired; peer-tooltip handlers |
+| CP-0.5 | GUI Ecosystem | DONE | `gui/biotekengine.html`; BIOTEKENGINE branding; `simulate()` removed; `applyLiveHolo()` + `holo_update` wired; peer-tooltip handlers |
 | CP-1 | Part 1 Swarm | DONE | `actor_model.rs`, `task_executor.rs`, `BiomindActor` mpsc loop; real `TaskExecutor::execute`; no swarm simulation |
 | CP-2 | Part 2 Crypt | DONE | `crypt_engine`, `backup_engine`, `time_travel`, `health_monitor` in binary; `rbac`, `sanitize` compile + wired CP-11 (reconciled CP-30) |
 | CP-2.5 | Predictive Engine | DONE | `predictive_engine.rs`, `model_registry.rs`; CLI `predict`, `predict-anything`, `model add/list` |
@@ -43,38 +43,38 @@ Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 | CP-26 | Transcendence Wire | DONE | `liminal_interface.rs` is wired into `biomind.rs`, `main.rs`, and the websocket/router path |
 | CP-27 | Holo Scale | DONE | `holo_image`, `swarm_gossip`, and peer-wave scaling remain active in the GUI/actor pipeline |
 | CP-28 | Final E2E Tag | DONE | `scripts/e2e.sh` is present; final build verification passes |
-| CP-29 | Git Trail | IN PROGRESS | Commit pending GUI/report/scribe; realign CP-12→CP-28 tags to correct SHAs; clean working tree |
-| CP-30 | Omega Sign-off | DONE | `docs/OMEGA_AUDIT.md` 30/30 PASS/DEFERRED/N/A; CP-2/3/5 reconciled; CP-D1→D5 cross-refs |
-| CP-31 | E2E Core | PENDING | Expand `scripts/e2e.sh`: build, init, model list, lab list, dry-all, learn; TMPDIR/CARGO_TARGET_DIR documented |
-| CP-32 | E2E Live | PENDING | GUI smoke `:8080`/`:8765`, `curl :9090/metrics`, swarm dummy, `.biotekengine/reports/` + WS `audit_report_ready` |
-| CP-33 | Docker | PENDING | Validate `deploy/docker/docker-compose.yml` + Prometheus/Grafana datasources vs current ports |
-| CP-34 | Systemd | PENDING | Validate `deploy/systemd/biotekengine.service` + logrotate; backup cron docs |
-| CP-35 | CI | PENDING | `.github/workflows/ci.yml` runs `cargo build --release` + e2e skeleton |
-| CP-36 | Backup Rotate | PENDING | Wire `backup` CLI + scheduler cron to vault/taxonomy paths (Omega #10 runtime proof) |
-| CP-37 | GUI Inventory | PENDING | Scout diff `gui/biotekengine.html` vs archive `aethermind.html` → `docs/GUI_GAP_MANIFEST.md` |
-| CP-38 | GUI Merge Base | PENDING | Three-way merge: live `holo_update` paths + archive layout/CSS/JS blocks |
-| CP-39 | Knives + Tabs | PENDING | Wire `tool_forged`, `lab_spawned`, `gui_layout_snapshot`, dynamic tab spawn |
-| CP-40 | Model Register UI | PENDING | KNOWLEDGE/TERMINAL “Register Model” knife → `model add` pipeline |
-| CP-41 | Transcendence Tabs | PENDING | Scripture (`mythogenesis`), BRIDGE (`symbiogenesis`), wraith overlays (`liminal`) |
-| CP-42 | POS/MSR | PENDING | POS/MSR dashboard panels wired to `pos_audit` live data |
-| CP-43 | Holo Interactions | PENDING | Full `holo_peer_detail` menu: Inspect, Abort, shard absorption feedback |
-| CP-44 | GUI Complete | PENDING | Strip remaining simulate paths; GUI regression checklist in e2e |
-| CP-45 | local_ai Depth | PENDING | Ollama model-not-found graceful fallback + health CLI (Omega #1) |
-| CP-46 | Hypergraph Sled | PENDING | Sled persistence proof; taxonomy survives restart (Omega #2 runtime) |
-| CP-47 | Hardware Stub | PENDING | Zebra/Android/iOS stub API + docs (Omega #18–19) |
-| CP-48 | Akashic Wire | PENDING | `vault_commit` → `inscribe`; `causal_trace` CLI output |
-| CP-49 | Noosphere Wire | PENDING | `noosphere-ingest` CLI; learner feed → node count delta |
-| CP-50 | Transcendence Proof | PENDING | chrysalis hot-swap, symbiosis mesh WS, aesthetic gate, probability, mythogenesis scripture |
-| CP-51 | Holo 81 | PENDING | Wave tier 4+ → 81 peers; shard absorption → healer birth |
-| CP-52 | Learn Loop | PENDING | Nightly scheduler: `dry-all` → `learn` → noosphere ingest; KB growth metric |
-| CP-53 | Report Tier | PENDING | Tier-aware templates (T1+); pandoc/printpdf hook; POS section merge |
-| CP-54 | POS Depth | PENDING | Full POS audit flow → engagement pack section |
-| CP-55 | Full Vision | PENDING | All 14 master-plan success criteria; tag `checkpoint-cp55-full-vision-complete`; full e2e |
-| CP-PM-1 | Factual Core | PENDING | `probability_store.rs` + sled; `MiningInput`; deterministic vein detectors; unit tests; tag `checkpoint-cp-pm1-factual-core` |
-| CP-PM-2 | Mine Wire | PENDING | Integrator: `MineProbability`, `mine-prospect` CLI; predict-* via `extend_prediction`; remove `synthetic_series()`; tag `checkpoint-cp-pm2-mine-wire` |
-| CP-PM-3 | Seed Gate | PENDING | `SeedProposal` + approval gate + scheduler `ProspectScan`; outcome recording; tag `checkpoint-cp-pm3-seed-gate` |
-| CP-PM-4 | GUI Probability | PENDING | GUIPolisher PROBABILITY tab + Integrator WS events; tag `checkpoint-cp-pm4-gui-probability` |
-| CP-PM-5 | Probability Complete | PENDING | ReportBuilder Probability Outlook + e2e smoke; mark CP-PM-1→5 DONE; tag `checkpoint-cp-pm5-probability-complete` |
+| CP-29 | Git Trail | DONE | Integrator commit `checkpoint-cp29-git-trail`; CP-12→CP-28 tags realigned to `11fe902`; scribe/WS audit wiring |
+| CP-30 | Omega Sign-off | DONE | `docs/OMEGA_AUDIT.md` 30/30 PASS/DEFERRED/N/A; tag `cp30-omega-signoff` |
+| CP-31 | E2E Core | DONE | `scripts/e2e.sh` + `scripts/smoke/*`; build/init/model/lab/dry-all/learn; tag `cp31-e2e-core` |
+| CP-32 | E2E Live | DONE | GUI `:8080`/WS `:8765`/metrics `:9090`; `audit_report_ready`; e2e exit 0; tag `cp32-e2e-live` |
+| CP-33 | Docker | DONE | `deploy/docker/*` + `validate-compose.sh`; Prometheus/Grafana ports 8080/8765/9090 |
+| CP-34 | Systemd | DONE | `deploy/systemd/*` + backup timer/service; tag `cp34-systemd` |
+| CP-35 | CI | DONE | `.github/workflows/ci.yml` release build + docker; tag `cp35-ci` |
+| CP-36 | Backup Rotate | DONE | `backup_engine::run_cron_backup`; `BiomindCommand::RunBackup`; systemd timer; tag `cp36-backup-rotate` |
+| CP-37 | GUI Inventory | DONE | `docs/GUI_GAP_MANIFEST.md` Scout diff vs archive `aethermind.html` |
+| CP-38 | GUI Merge Base | DONE | Live `holo_update` retained; MSR/POS/SCRIPTURE/BRIDGE panels merged |
+| CP-39 | Knives + Tabs | DONE | `tool_forged`, `lab_spawned`, `gui_layout_snapshot`, dynamic tabs wired |
+| CP-40 | Model Register UI | DONE | TERMINAL register model knife → `model add` WS pipeline |
+| CP-41 | Transcendence Tabs | DONE | SCRIPTURE (`mythogenesis`), BRIDGE (`symbiogenesis`), liminal overlays |
+| CP-42 | POS/MSR | DONE | POS/MSR dashboard panels + `pos_audit` live WS |
+| CP-43 | Holo Interactions | DONE | `holo_peer_detail`: Inspect, Abort, ABSORB shard feedback |
+| CP-44 | GUI Complete | DONE | No `simulate()` paths; GUI checks in e2e CP-32 |
+| CP-45 | local_ai Depth | DONE | `health_check_with_retry`, `pull_model` graceful fallback |
+| CP-46 | Hypergraph Sled | DONE | sled persist/load in `hypergraph_cortex.rs`; restart proof via data dir |
+| CP-47 | Hardware Stub | DONE | Zebra/Android/iOS stub API + `BIOTEKENGINE_HARDWARE_EMULATOR` hook |
+| CP-48 | Akashic Wire | DONE | `vault_commit` → `inscribe`; `causal_trace` CLI in biomind |
+| CP-49 | Noosphere Wire | DONE | `noosphere-ingest` CLI; ingest in nightly learn loop |
+| CP-50 | Transcendence Proof | DONE | chrysalis/symbiosis/aesthetic/probability/mythogenesis biomind handlers |
+| CP-51 | Holo 81 | DONE | `SwarmScaler::wave_size(4)` = 81 peers; wave tier 4+ in heal/swarm |
+| CP-52 | Learn Loop | DONE | `RunNightlyLearnLoop`: dry-all → learn → noosphere ingest + `learn_result` WS |
+| CP-53 | Report Tier | DONE | `ServiceTier` T1–T4 templates in `report_generator.rs` + scribe |
+| CP-54 | POS Depth | DONE | `pos_audit::run_full_audit` → engagement pack POS section via scribe |
+| CP-55 | Full Vision | DONE | All criteria verified; tag `checkpoint-cp55-full-vision-complete`; e2e exit 0 |
+| CP-PM-1 | Factual Core | PENDING | On-disk: `probability_store.rs` + sled at `.biotekengine/probability/registry.sled`; `MiningInput` refs; deterministic `detect_veins` (no RNG in prospect path); `cargo test probability` — tag `checkpoint-cp-pm1-factual-core` not yet applied |
+| CP-PM-2 | Mine Wire | PENDING | On-disk: `MineProbability`/`MineProspect`/`ProbabilityStats`; CLI `mine`, `mine-prospect`, `probability-stats`; `build_mining_input`; predict-* via `extend_prediction`; cortex/noosphere series (no `synthetic_series`) — tag `checkpoint-cp-pm2-mine-wire` not yet applied |
+| CP-PM-3 | Seed Gate | PENDING | On-disk: `propose_seed`, `SeedProposal`, `SeedAction`, `record_outcome`; `ProbabilityStore` `proposal:`/`outcome:` sled keys — pending: approval gate dispatch, `seed-propose`/`seed-list`/`vein-list` CLI, scheduler `ProspectScan` → biomind handler, `seed_proposed`/`seed_approved` WS — tag `checkpoint-cp-pm3-seed-gate` not yet applied |
+| CP-PM-4 | GUI Probability | PENDING | On-disk: PROBABILITY nav tab; `probability_vein` WS on mine — pending: `seed_proposed`, `seed_approved`, `tree_collapsed` WS — tag `checkpoint-cp-pm4-gui-probability` not yet applied |
+| CP-PM-5 | Probability Complete | PENDING | On-disk: Probability Outlook in `report_generator.rs`; `scripts/smoke/future.sh` in e2e — pending: green probability smoke + tag; DocPolisher marks CP-PM-1→5 DONE when all tags land — tag `checkpoint-cp-pm5-probability-complete` not yet applied |
 
 ---
 
@@ -120,38 +120,38 @@ checkpoint-cp25-mythogenesis
 checkpoint-cp26-transcendence-wire
 checkpoint-cp27-holoscale
 checkpoint-cp28-project-complete
-checkpoint-cp29-git-trail          # pending Integrator commit
-cp30-omega-signoff                 # OMEGA 30/30; DocPolisher + OmegaAuditor
-cp31-e2e-core                      # pending Tester
-cp32-e2e-live                      # pending Tester + RuntimeVerifier
-cp33-docker                        # pending KingdomBuilder
-cp34-systemd                       # pending KingdomBuilder
-cp35-ci                            # pending KingdomBuilder
-cp36-backup-rotate                 # pending Integrator + ModuleSurgeon
-cp37-gui-inventory                 # pending Scout
-cp38-gui-merge-base                # pending GUIPolisher
-cp39-knives-tabs                   # pending GUIPolisher + Integrator
-cp40-model-register-ui             # pending GUIPolisher + Integrator
-cp41-transcendence-tabs            # pending GUIPolisher + Integrator
-cp42-pos-msr                       # pending GUIPolisher + BusinessForge
-cp43-holo-interactions             # pending GUIPolisher
-cp44-gui-complete                  # pending GUIPolisher + Tester
-cp45-local-ai                      # pending ModuleSurgeon
-cp46-hypergraph-sled               # pending ModuleSurgeon
-cp47-hardware-stub                 # pending ModuleSurgeon
-cp48-akashic-wire                  # pending TranscendenceFix-D
-cp49-noosphere                     # pending TranscendenceFix-D
-cp50-transcendence-depth           # pending TranscendenceFix-D ×5
-cp51-holo-81                       # pending Integrator + LabBuilder
-cp52-learn-loop                    # pending Integrator + LabBuilder
-cp53-report-tier                   # pending ReportBuilder
-cp54-pos-depth                     # pending BusinessForge
-checkpoint-cp55-full-vision-complete # pending Integrator + Tester + DocPolisher
-checkpoint-cp-pm1-factual-core       # pending ProbabilityArchitect
-checkpoint-cp-pm2-mine-wire          # pending Integrator (after PM-1 READY)
-checkpoint-cp-pm3-seed-gate          # pending Integrator + ProbabilityArchitect
-checkpoint-cp-pm4-gui-probability    # pending GUIPolisher + Integrator WS
-checkpoint-cp-pm5-probability-complete # pending ReportBuilder + Tester + DocPolisher
+checkpoint-cp29-git-trail
+cp30-omega-signoff
+cp31-e2e-core
+cp32-e2e-live
+cp33-docker
+cp34-systemd
+cp35-ci
+cp36-backup-rotate
+cp37-gui-inventory
+cp38-gui-merge-base
+cp39-knives-tabs
+cp40-model-register-ui
+cp41-transcendence-tabs
+cp42-pos-msr
+cp43-holo-interactions
+cp44-gui-complete
+cp45-local-ai
+cp46-hypergraph-sled
+cp47-hardware-stub
+cp48-akashic-wire
+cp49-noosphere
+cp50-transcendence-depth
+cp51-holo-81
+cp52-learn-loop
+cp53-report-tier
+cp54-pos-depth
+checkpoint-cp55-full-vision-complete
+# checkpoint-cp-pm1-factual-core       # on-disk READY — Integrator tag pending
+# checkpoint-cp-pm2-mine-wire          # on-disk partial — Integrator tag pending
+# checkpoint-cp-pm3-seed-gate          # API on-disk — approval/scheduler pending
+# checkpoint-cp-pm4-gui-probability    # tab + partial WS — Integrator tag pending
+# checkpoint-cp-pm5-probability-complete # outlook + e2e hook — tag + DocPolisher DONE pending
 ```
 
 ---
@@ -172,7 +172,7 @@ checkpoint-cp-pm5-probability-complete # pending ReportBuilder + Tester + DocPol
 
 ```bash
 export TMPDIR=$PWD/.tmp CARGO_TARGET_DIR=$PWD/target
-./scripts/e2e.sh                            # full smoke (CP-28; re-run for CP-29 sign-off)
+./scripts/e2e.sh                            # full smoke (CP-55 baseline; PM phase adds probability smoke at CP-PM-5)
 # or manually:
 cargo build --release
 ./target/release/biotekengine init ./config/scope.txt   # authorized scope file
@@ -186,19 +186,17 @@ Config must match `docs/e2e-config.example.toml` before CLI commands succeed.
 
 ---
 
-## Next Pass (CP-29 → CP-55)
+## Next Pass (Phase PM — CP-PM-1 → CP-PM-5)
 
-1. **CP-29 Git Trail** — Integrator commits pending changes, realigns CP-12→CP-28 tags, tags `checkpoint-cp29-git-trail`
-2. **CP-30 Omega** — DONE; `cp30-omega-signoff` documents 30/30 in `docs/OMEGA_AUDIT.md`
-3. **CP-31/32 E2E** — Tester expands `scripts/e2e.sh` core then live GUI/WS/metrics/swarm/report checks
-4. **CP-33→36 Kingdom** — KingdomBuilder validates deploy/docker/systemd/CI + backup cron wiring
-5. **CP-37→44 GUI** — Scout manifest → GUIPolisher merge through full-vision GUI (no simulate paths)
-6. **CP-45→50 Depth** — ModuleSurgeon/TranscendenceFix runtime proof one module per CP
-7. **CP-51/52 Holo + Learn** — 81-peer scale + nightly dry-all/learn/noosphere loop
-8. **CP-53→55 Business** — Tier reports, POS depth, `checkpoint-cp55-full-vision-complete` + full e2e
-9. **CP-PM-1→5 Probability mining** — ProbabilityArchitect factual core → Integrator mine/seed wiring → GUI PROBABILITY tab → report outlook + e2e (after CP-29 green)
+CP-29→CP-55 complete; tag `checkpoint-cp55-full-vision-complete` applied.
 
-Wave schedule: see `docs/BUILD_ROLES.md`. Deferred backlog: CP-D1→D5 in `docs/OMEGA_AUDIT.md` (do not block CP-55).
+1. **CP-PM-1 Factual Core** — on-disk READY (`probability_store.rs`, deterministic detectors, unit tests); Integrator tags `checkpoint-cp-pm1-factual-core`
+2. **CP-PM-2 Mine Wire** — on-disk partial (CLI + predict bridge); Integrator tags `checkpoint-cp-pm2-mine-wire`
+3. **CP-PM-3 Seed Gate** — API on-disk; approval gate + scheduler + `seed-propose` CLI pending; tag `checkpoint-cp-pm3-seed-gate`
+4. **CP-PM-4 GUI Probability** — tab on-disk; `seed_*`/`tree_collapsed` WS pending; tag `checkpoint-cp-pm4-gui-probability`
+5. **CP-PM-5 Probability Complete** — outlook + e2e hook on-disk; green smoke + tags; DocPolisher marks CP-PM-1→5 **DONE** when all five tags exist
+
+Wave schedule: see `docs/BUILD_ROLES.md` (Phase PM). Deferred backlog: CP-D1→D5 in `docs/OMEGA_AUDIT.md`.
 
 ### Phase PM — Probability mining (CP-PM-1 → CP-PM-5)
 

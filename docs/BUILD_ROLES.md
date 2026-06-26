@@ -24,11 +24,11 @@ Expanded roster for CP-29→CP-55 full-vision roadmap. Each role owns exclusive 
 | **ModuleSurgeon** | **One** assigned file per agent: `local_ai.rs`, `hardware_interface.rs`, `hypergraph_cortex.rs`, `autonomous_learner.rs`, `patch_engine.rs` | Hotspots, other modules |
 | **BusinessForge** | `pos_audit.rs`, `client_prospector.rs`, `patch_engine.rs` (coordinate with ModuleSurgeon) | Hotspots |
 | **Scout** | Read-only inventory → `docs/MODULE_MANIFEST.md` | Everything write |
-| **ProbabilityArchitect** | `probability_mining.rs`, `probability_store.rs` (new), `docs/PROBABILITY_MINING.md` | Hotspots, `predictive_engine.rs` body, `client_prospector.rs`, `gui/`, `report_generator.rs` |
+| **ProbabilityArchitect** | `probability_mining.rs`, `probability_store.rs` | Hotspots, `predictive_engine.rs` body, `client_prospector.rs`, `gui/`, `report_generator.rs`, `docs/` |
 
 ### ProbabilityArchitect — charter (Phase PM)
 
-**Owns (write):** vein detection, tree collapse, seed proposals, prospect scoring; sled persistence at `.biotekengine/probability/registry.sled`; vein→data-source mapping doc.
+**Owns (write):** vein detection, tree collapse, seed proposals, prospect scoring; sled persistence at `.biotekengine/probability/registry.sled`. Reference doc maintained by DocPolisher: `docs/PROBABILITY_MINING.md`.
 
 **Reads only:** `hypergraph_cortex.rs`, `predictive_engine.rs` (consume `PredictionResult`), `pattern_recognizer.rs`, `noospheric_cortex.rs`, `superposition_store.rs`.
 
@@ -36,7 +36,7 @@ Expanded roster for CP-29→CP-55 full-vision roadmap. Each role owns exclusive 
 
 **Accountability:** no RNG prospecting; deterministic detectors; evidence IDs on every vein; typed `SeedAction` proposals; sled persistence; posts **READY: probability_mining.rs** + **READY: probability_store.rs** before Integrator wires commands.
 
-**Integrator (PM phase):** `MineProbability`, `PlantSeed` → approval gate, `extend_prediction` on predict-*, scheduler `ProspectScan`, WS events (`probability_vein`, `seed_proposed`, `tree_collapsed`); remove `synthetic_series()` from predict paths.
+**Integrator (PM phase):** `MineProbability`, `MineProspect`, `ProbabilityStats`; `propose_seed` → approval gate, `extend_prediction` on predict-*, scheduler `ProspectScan` handler, WS events (`probability_vein`, `seed_proposed`, `seed_approved`, `tree_collapsed`); `synthetic_series()` removed from predict paths.
 
 ---
 
@@ -105,40 +105,60 @@ flowchart LR
 
 ---
 
-## Currently assigned (CP-29→CP-30 wave)
+## Currently assigned (Phase PM — CP-PM-1 → CP-PM-5)
 
 | Role | Agent | Owns (write) | CP | Status |
 |------|-------|--------------|-----|--------|
-| **Integrator** | (active) | Hotspots, git commits/tags | CP-29 Git Trail | ACTIVE |
-| **DocPolisher** | (active) | `docs/*`, `scripts/e2e.sh`, `README.md` | CP-29/30 docs | ACTIVE |
-| **OmegaAuditor** | (active) | `docs/OMEGA_AUDIT.md` | CP-30 Omega sign-off | ACTIVE |
-| **Scout** | (active) | read-only — `docs/MODULE_MANIFEST.md` | CP-29 verify | ACTIVE |
-| **ProbabilityArchitect** | (queued) | `probability_mining.rs`, `probability_store.rs`, `docs/PROBABILITY_MINING.md` | CP-PM-1 | QUEUED (after CP-29) |
+| **ProbabilityArchitect** | (delivered) | `probability_mining.rs`, `probability_store.rs` | CP-PM-1 Factual Core | **READY** — awaiting Integrator tag `checkpoint-cp-pm1-factual-core` |
+| **Integrator** | (active) | Hotspots, git commits/tags | CP-PM-2→3 Mine Wire + Seed Gate | **ACTIVE** — PM-2 CLI/predict bridge on-disk; PM-3 seed gate + tags pending |
+| **DocPolisher** | (active) | `docs/*` | CP-PM docs matrix | **ACTIVE** — `PROBABILITY_MINING.md` aligned; marks CP-PM-1→5 DONE when tags land |
+| **GUIPolisher** | (delivered) | `gui/biotekengine.html` | CP-PM-4 PROBABILITY tab | **ON-DISK** — tab + handlers; `seed_*`/`tree_collapsed` WS pending Integrator |
+| **ReportBuilder** | (delivered) | `report_generator.rs`, `swarm/scribe.rs` | CP-PM-5 Probability Outlook | **ON-DISK** — outlook section + scribe payload; e2e green + tag pending |
+| **Tester** | (active) | `scripts/e2e.sh`, `scripts/smoke/*` | CP-PM-5 e2e smoke | **ACTIVE** — `future.sh` wired; auto-skips until build green |
+| **BusinessForge** | (optional) | `client_prospector.rs` | CP-PM-3 prospect enrichment | PARALLEL (optional) |
 
-### Wave R1 (NOW — parallel, no conflicts)
-
-```
-Integrator     ──► commit pending GUI/report/scribe; realign CP-12→CP-28 tags
-                 ──► checkpoint-cp29-git-trail
-DocPolisher    ──► BUILD_ROLES.md, CHECKPOINTS.md CP-29→55 matrix
-OmegaAuditor   ──► OMEGA_AUDIT.md 30/30 PASS/DEFERRED/N/A + evidence
-Tester         ──► (queued CP-31) e2e.sh core expansion
-Scout          ──► read-only tag/SHA audit; MODULE_MANIFEST freshness
-KingdomBuilder ──► (read-only CP-33 prep) deploy/ inventory
-```
-
-### Post CP-30
+### Wave PM-1 (ProbabilityArchitect — READY)
 
 ```
-Integrator     ──► hand clean tree; begin CP-31 e2e gate
-DocPolisher    ──► mark CP-30 DONE; update deferred CP-D* cross-refs
-OmegaAuditor   ──► deferral sweep only on new module proofs (CP-45+)
-Tester         ──► CP-31 e2e-core then CP-32 e2e-live
+ProbabilityArchitect ──► probability_store.rs + deterministic detectors + unit tests ✓
+                       ──► READY: probability_mining.rs + READY: probability_store.rs
+Integrator           ──► tag checkpoint-cp-pm1-factual-core (pending)
+DocPolisher          ──► PROBABILITY_MINING.md + CHECKPOINTS evidence ✓
 ```
+
+### Wave PM-2 (Integrator — on-disk, tag pending)
+
+```
+Integrator           ──► MineProbability, mine-prospect CLI, extend_prediction on predict-* ✓
+                       ──► synthetic_series removed; tag checkpoint-cp-pm2-mine-wire (pending)
+ProbabilityArchitect ──► (read-only) support API fixes only if Integrator reports gaps
+DocPolisher          ──► mark CP-PM-1/2 DONE when tags land
+```
+
+### Wave PM-3 → PM-5 (serial gates)
+
+```
+PM-3  Integrator + BusinessForge (optional) ──► SeedProposal → approval → scheduler (API ✓, wiring pending)
+PM-4  GUIPolisher + Integrator WS           ──► PROBABILITY tab ✓; seed/tree WS pending
+PM-5  ReportBuilder + Tester + DocPolisher  ──► Probability Outlook ✓; e2e smoke + tags; CP-PM-1→5 DONE when all tags exist
+```
+
+```mermaid
+flowchart LR
+  PA[ProbabilityArchitect PM-1]
+  INT[Integrator PM-2-3]
+  GP[GUIPolisher PM-4]
+  RB[ReportBuilder PM-5]
+  PA -->|READY + tag| INT
+  INT --> GP
+  INT --> RB
+```
+
+**Prerequisite met:** CP-29→CP-55 complete; tag `checkpoint-cp55-full-vision-complete` applied.
 
 ---
 
-## Phase ownership map (CP-29 → CP-55)
+## Phase ownership map (CP-29 → CP-PM-5)
 
 | Phase | CP range | Primary roles |
 |-------|----------|---------------|
@@ -150,4 +170,4 @@ Tester         ──► CP-31 e2e-core then CP-32 e2e-live
 | **B** Business tier | CP-53→55 | ReportBuilder, BusinessForge, Integrator, Tester, DocPolisher |
 | **PM** Probability mining | CP-PM-1→5 | ProbabilityArchitect, Integrator, GUIPolisher, ReportBuilder, Tester, DocPolisher |
 
-**Prerequisite:** CP-29 Integrator pass should land first (green build, config fixed) so PM wiring does not fight partial biomind refactors.
+**Phase PM status:** ACTIVE (on-disk progress across CP-PM-1→5). Becomes **COMPLETE** only when all five `checkpoint-cp-pm*` tags exist and DocPolisher marks CP-PM-1→5 **DONE** in `CHECKPOINTS.md`.
