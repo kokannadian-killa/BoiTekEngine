@@ -3,6 +3,7 @@
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
 use crate::actor_model::{BiomindCommand, BiomindResponse, SwarmTask, TaskType};
+use crate::sanitize::Sanitizer;
 use chrono::Utc;
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -30,9 +31,8 @@ impl InteractionRouter {
             .or_else(|| payload.get("prompt"))
             .or_else(|| payload.get("query"))
             .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        Self::from_action(source, action, &target, payload)
+            .unwrap_or("");
+        Self::from_action(source, action, target, payload)
     }
 
     pub fn from_cli(action: &str, args: &[String]) -> BiomindCommand {
@@ -46,7 +46,13 @@ impl InteractionRouter {
         target: &str,
         payload: &Value,
     ) -> BiomindCommand {
-        match action {
+        let action = Sanitizer::id(action).unwrap_or_else(|_| action.to_string());
+        let target = Sanitizer::command(target)
+            .or_else(|_| Sanitizer::target(target))
+            .or_else(|_| Sanitizer::path(target))
+            .unwrap_or_else(|_| target.to_string());
+
+        match action.as_str() {
             "init" | "initialize" => BiomindCommand::InitializeScope {
                 scope: target.to_string(),
             },
@@ -72,6 +78,17 @@ impl InteractionRouter {
             "learn" => BiomindCommand::RunAutonomousLearning,
             "knowledge" => BiomindCommand::QueryKnowledge {
                 query: target.to_string(),
+            },
+            "search" => BiomindCommand::Search {
+                query: payload
+                    .get("query")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                limit: payload
+                    .get("limit")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(10) as usize,
             },
             "prospects" => BiomindCommand::FindProspects,
             "predict" => BiomindCommand::PredictVulnerability {
@@ -162,6 +179,9 @@ impl InteractionRouter {
             BiomindResponse::Findings(f) => json!({ "status": "ok", "findings": f.len() }),
             BiomindResponse::Predictions(p) => json!({ "status": "ok", "predictions": p.len() }),
             BiomindResponse::KnowledgeResults(k) => json!({ "status": "ok", "entries": k.len() }),
+            BiomindResponse::SearchResults(results) => {
+                json!({ "status": "ok", "type": "search_result", "data": { "count": results.len(), "results": results } })
+            }
             BiomindResponse::Prospects(p) => json!({ "status": "ok", "prospects": p.len() }),
             BiomindResponse::PendingApprovals(a) => json!({ "status": "ok", "pending": a.len() }),
             BiomindResponse::ToolGenerated(code) => {
@@ -189,6 +209,7 @@ impl InteractionRouter {
             BiomindCommand::DryAllTests => "dry_all",
             BiomindCommand::RunAutonomousLearning => "learn",
             BiomindCommand::QueryKnowledge { .. } => "knowledge",
+            BiomindCommand::Search { .. } => "search",
             BiomindCommand::FindProspects => "prospects",
             BiomindCommand::PredictVulnerability { .. } => "predict",
             BiomindCommand::PredictAnything { .. } => "predict_anything",

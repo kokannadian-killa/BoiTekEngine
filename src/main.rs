@@ -40,12 +40,28 @@ mod lab_forge;
 mod gui_layout_registry;
 mod gui_server;
 mod pos_audit;
+mod rbac;
+mod sanitize;
+mod metrics_exporter;
+mod webhook_dispatcher;
+mod alerting;
+mod search_index;
+mod graphviz_export;
 mod crypt_engine;
 mod backup_engine;
 mod time_travel;
 mod health_monitor;
 mod predictive_engine;
 mod scheduler;
+mod pattern_recognizer;
+mod akashic_ledger;
+mod noospheric_cortex;
+mod chrysalis_protocol;
+mod symbiogenesis;
+mod aesthetic_void;
+mod probability_mining;
+mod mythogenesis_engine;
+mod liminal_interface;
 
 use actor_model::*;
 use biomind::Biomind;
@@ -95,6 +111,8 @@ enum Commands {
     Learn,
     /// Query the knowledge taxonomy
     Knowledge { query: String },
+    /// Search the knowledge index
+    Search { query: String, #[arg(long, default_value_t = 10)] limit: usize },
     /// Find potential clients by pattern
     Prospects,
     /// Predict vulnerability for a technology stack
@@ -258,6 +276,11 @@ async fn main() -> Result<()> {
             println!("{}", format_response(resp));
         }
 
+        Commands::Search { query, limit } => {
+            let resp = actor.send(BiomindCommand::Search { query, limit }).await?;
+            println!("{}", format_response(resp));
+        }
+
         Commands::Prospects => {
             println!("Finding potential clients...");
             let resp = actor.send(BiomindCommand::FindProspects).await?;
@@ -321,6 +344,45 @@ async fn main() -> Result<()> {
 
         Commands::Gui => {
             println!("Starting BIOTEKENGINE GUI — static http://0.0.0.0:8080 + ws://0.0.0.0:8765");
+            let health_monitor = health_monitor::HealthMonitor::new(actor.clone());
+            tokio::spawn(async move {
+                health_monitor.run().await;
+            });
+
+            let scheduler = scheduler::Scheduler::new();
+            scheduler.register_defaults().await;
+            let scheduler_actor = actor.clone();
+            scheduler.start(move |job| {
+                let scheduler_actor = scheduler_actor.clone();
+                tokio::spawn(async move {
+                    let started = std::time::Instant::now();
+                    let outcome = match job.job_type {
+                        scheduler::JobType::AutonomousLearning => {
+                            scheduler_actor.send(BiomindCommand::RunAutonomousLearning).await.map(|resp| format_response(resp))
+                        }
+                        scheduler::JobType::HealthCheck => {
+                            scheduler_actor.send(BiomindCommand::RequestMetrics).await.map(|resp| format_response(resp))
+                        }
+                        scheduler::JobType::Backup => {
+                            scheduler_actor.send(BiomindCommand::RequestState).await.map(|resp| format_response(resp))
+                        }
+                        scheduler::JobType::ReportGeneration => {
+                            scheduler_actor.send(BiomindCommand::GenerateReport).await.map(|resp| format_response(resp))
+                        }
+                        scheduler::JobType::DryTestBatch => {
+                            scheduler_actor.send(BiomindCommand::DryAllTests).await.map(|resp| format_response(resp))
+                        }
+                        _ => Ok(format!("No-op job {}", job.name)),
+                    };
+
+                    scheduler::JobResult {
+                        job_id: job.id,
+                        success: outcome.is_ok(),
+                        message: outcome.unwrap_or_else(|e| e.to_string()),
+                        duration_ms: started.elapsed().as_millis() as u64,
+                    }
+                })
+            }).await?;
             let event_rx = event_tx.subscribe();
             let ws_server = websocket_server::WebSocketServer::new(actor.clone(), event_rx, 8765);
             let gui_static = gui_server::GuiServer::new("gui").with_port(8080);
@@ -411,6 +473,7 @@ fn format_response(resp: BiomindResponse) -> String {
         BiomindResponse::Findings(f) => format!("[FINDINGS] {} findings discovered", f.len()),
         BiomindResponse::Predictions(p) => format!("[PREDICTIONS] {} hypotheses generated", p.len()),
         BiomindResponse::KnowledgeResults(k) => format!("[KNOWLEDGE] {} entries found", k.len()),
+        BiomindResponse::SearchResults(results) => format!("[SEARCH] {} documents found", results.len()),
         BiomindResponse::Prospects(p) => format!("[PROSPECTS] {} potential clients identified", p.len()),
         BiomindResponse::PendingApprovals(a) => format!("[APPROVALS] {} pending", a.len()),
         BiomindResponse::ToolGenerated(code) => format!("[TOOL] {} chars generated", code.len()),

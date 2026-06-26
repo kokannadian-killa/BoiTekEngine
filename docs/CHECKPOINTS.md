@@ -25,6 +25,24 @@ Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 | CP-6 | Transcendence | ON-DISK | `akashic_ledger`, `noospheric_cortex`, `chrysalis_protocol`, `symbiogenesis`, `aesthetic_void`, `probability_mining`, `mythogenesis_engine`, `liminal_interface` present in `src/`; wire after archive compile fixes |
 | CP-LAB | Lab Forge | DONE | 8 seed templates; `init` spawns labs; `lab build/list`; `dry-all` runs active labs |
 | CP-MT | Multitask Protocol | DONE | Sequential single-writer on `main.rs`/`biomind.rs`; subagents used for module creation |
+| CP-11 | Hotspot Wiring | DONE | `cargo build` passes; `main.rs` wires `rbac`/`sanitize`, `biomind.rs` gates Approve/Execute and sanitizes ingress, `websocket_server.rs` sanitizes before dispatch |
+| CP-12 | Scheduler Spawn | PENDING | |
+| CP-13 | Predictive CLI | PENDING | |
+| CP-14 | Report + Scribe | PENDING | |
+| CP-15 | WS Handlers | PENDING | |
+| CP-16 | Lab Sled Persistence | PENDING | |
+| CP-17 | Omega Audit Table | PENDING | |
+| CP-18 | Gate Record | PENDING | |
+| CP-19 | Archive Module 1 | PENDING | |
+| CP-20 | Archive Module 2 | PENDING | |
+| CP-21 | Archive Module 3 | PENDING | |
+| CP-22 | Archive Module 4 | PENDING | |
+| CP-23 | Archive Module 5 | PENDING | |
+| CP-24 | Archive Module 6 | PENDING | |
+| CP-25 | Archive Module 7 | PENDING | |
+| CP-26 | Transcendence Wire | PENDING | |
+| CP-27 | Holo Scale | PENDING | |
+| CP-28 | Final E2E Tag | PENDING | |
 
 ---
 

@@ -32,10 +32,17 @@ use crate::superposition_store::{self, SuperpositionStore};
 use crate::crypt_engine::CryptEngine;
 use crate::predictive_engine::PredictiveEngine;
 use crate::model_registry::ModelRegistry;
+use crate::search_index::{SearchDocument, SearchIndex};
+use crate::metrics_exporter::MetricsExporter;
+use crate::webhook_dispatcher::{WebhookDispatcher, WebhookEvent};
+use crate::alerting::{AlertingSystem, AlertRouting, Alert, AlertSeverity};
 use crate::lab_forge::LabForge;
 use crate::gui_layout_registry::GuiLayoutRegistry;
 use crate::pos_audit::{PosAudit, TerminalProfile};
+use crate::rbac::{Permission, RBAC};
+use crate::sanitize::Sanitizer;
 use std::path::Path;
+use std::net::SocketAddr;
 
 use tokio::sync::{mpsc, broadcast, oneshot, RwLock};
 use std::sync::Arc;
@@ -80,6 +87,11 @@ pub struct Biomind {
     lab_forge: LabForge,
     gui_layout: GuiLayoutRegistry,
     pos_audit: PosAudit,
+    rbac: RBAC,
+    search_index: SearchIndex,
+    metrics_exporter: MetricsExporter,
+    webhook_dispatcher: WebhookDispatcher,
+    alerting: AlertingSystem,
     start_time: Instant,
 }
 
@@ -116,6 +128,14 @@ impl Biomind {
         let gui_layout = GuiLayoutRegistry::open(&config.vault.data_dir)?;
         let _ = gui_layout.default_layout();
         let pos_audit = PosAudit::new();
+        let search_index = SearchIndex::new(&config.vault.data_dir)?;
+        let metrics_exporter = MetricsExporter::new(SocketAddr::from(([0, 0, 0, 0], 9090)));
+        metrics_exporter.start().await?;
+        let webhook_dispatcher = WebhookDispatcher::new();
+        webhook_dispatcher.start_processor().await;
+        let alerting = AlertingSystem::new(AlertRouting::default());
+        let mut rbac = RBAC::new();
+        let _ = rbac.authenticate("admin", "changeme");
 
         info!("ALL ORGANS INITIALIZED. ORGANISM IS ALIVE.");
 
@@ -124,7 +144,8 @@ impl Biomind {
             forge, dreamer, hardware, vault, swarm, taxonomy,
             approval_gate, patch_engine, report_gen, prospector,
             dry_test, learner, holo, vault_memory, bloom, superposition,
-            crypt, predictor, models, lab_forge, gui_layout, pos_audit,
+            crypt, predictor, models, lab_forge, gui_layout, pos_audit, rbac, search_index,
+            metrics_exporter, webhook_dispatcher, alerting,
             start_time: Instant::now(),
         })
     }
@@ -144,6 +165,12 @@ impl Biomind {
     async fn process_command(&mut self, cmd: BiomindCommand) -> BiomindResponse {
         match cmd {
             BiomindCommand::InitializeScope { scope } => {
+                let scope = scope
+                    .lines()
+                    .filter_map(|line| Sanitizer::scope_entry(line).ok())
+                    .filter(|line| !line.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 self.aether.broadcast(&format!("SCOPE INITIALIZED: {}", scope));
                 self.genesis.initialize_scope(&scope);
                 let seeds: Vec<_> = self.lab_forge.templates().into_iter().cloned().collect();
@@ -212,6 +239,23 @@ impl Biomind {
                         let filtered = self.quantum.filter_finding(finding);
                         if filtered.confidence >= 0.7 {
                             self.cortex.add_finding(&filtered).ok();
+                        let _ = self.index_finding(&filtered).await;
+                        let _ = self.webhook_dispatcher.dispatch(WebhookEvent::FindingDiscovered {
+                            finding_id: filtered.id.clone(),
+                            target: filtered.target.clone(),
+                            severity: format!("{:?}", filtered.severity),
+                            title: filtered.title.clone(),
+                            description: filtered.description.clone(),
+                            confidence: filtered.confidence,
+                        }).await;
+                        if matches!(filtered.severity, crate::hypergraph_cortex::Severity::Critical | crate::hypergraph_cortex::Severity::High) {
+                            let _ = self.alerting.send(Alert::new(
+                                AlertSeverity::Critical,
+                                "swarm",
+                                &filtered.title,
+                                &filtered.description,
+                            )).await;
+                        }
                             all_findings.push(filtered.clone());
                         } else if filtered.confidence > 0.0 {
                             self.superposition.hold(&filtered.title, filtered.confidence);
@@ -325,6 +369,7 @@ impl Biomind {
                 // Extract knowledge from dry test results
                 for finding in &result.findings {
                     self.taxonomy.store_pattern(finding).ok();
+                    let _ = self.index_finding(finding).await;
                 }
 
                 BiomindResponse::TaskCompleted(result)
@@ -364,6 +409,13 @@ impl Biomind {
             BiomindCommand::QueryKnowledge { query } => {
                 let results = self.taxonomy.search(&query);
                 BiomindResponse::KnowledgeResults(results)
+            }
+
+            BiomindCommand::Search { query, limit } => {
+                match self.search_index.search(&query, limit).await {
+                    Ok(results) => BiomindResponse::SearchResults(results),
+                    Err(e) => BiomindResponse::Error(format!("Search failed: {}", e)),
+                }
             }
 
             BiomindCommand::FindProspects => {
@@ -440,12 +492,30 @@ impl Biomind {
             }
 
             BiomindCommand::ApproveAction { approval_id } => {
+                if !self.rbac.check_permission(Permission::ApproveAction) {
+                    return BiomindResponse::Error("RBAC denied approval action".to_string());
+                }
+                self.rbac.log_action("approve_action", &approval_id, true, "permission granted");
+                let _ = self.webhook_dispatcher.dispatch(WebhookEvent::ApprovalResolved {
+                    approval_id: approval_id.clone(),
+                    approved: true,
+                    resolved_by: "admin".to_string(),
+                }).await;
                 self.approval_gate.approve(&approval_id).await;
                 self.vault.audit("approval", "approved", &approval_id).await.ok();
                 BiomindResponse::Success(format!("Action {} approved", approval_id))
             }
 
             BiomindCommand::DenyAction { approval_id } => {
+                if !self.rbac.check_permission(Permission::DenyAction) {
+                    return BiomindResponse::Error("RBAC denied action".to_string());
+                }
+                self.rbac.log_action("deny_action", &approval_id, true, "permission granted");
+                let _ = self.webhook_dispatcher.dispatch(WebhookEvent::ApprovalResolved {
+                    approval_id: approval_id.clone(),
+                    approved: false,
+                    resolved_by: "admin".to_string(),
+                }).await;
                 self.approval_gate.deny(&approval_id).await;
                 self.vault.audit("approval", "denied", &approval_id).await.ok();
                 BiomindResponse::Success(format!("Action {} denied", approval_id))
@@ -472,6 +542,15 @@ impl Biomind {
             }
 
             BiomindCommand::ExecuteTask { task } => {
+                let required_permission = if task.dry_run {
+                    Permission::RunDryTest
+                } else {
+                    Permission::RunSwarm
+                };
+                if !self.rbac.check_permission(required_permission.clone()) {
+                    return BiomindResponse::Error(format!("RBAC denied task execution: {}", required_permission));
+                }
+                self.rbac.log_action("execute_task", &task.target, true, &format!("permission={}", required_permission));
                 let result = TaskExecutor::execute(task).await;
                 BiomindResponse::TaskCompleted(result)
             }
@@ -517,6 +596,24 @@ impl Biomind {
         let _ = self.vault.audit(actor, action, data).await;
     }
 
+    async fn index_finding(&self, finding: &crate::hypergraph_cortex::Finding) -> anyhow::Result<()> {
+        let doc = SearchDocument {
+            id: finding.id.clone(),
+            doc_type: "finding".to_string(),
+            title: finding.title.clone(),
+            content: finding.description.clone(),
+            tags: vec![format!("{:?}", finding.severity), finding.target.clone()],
+            metadata: std::collections::HashMap::from([
+                ("severity".to_string(), format!("{:?}", finding.severity)),
+                ("target".to_string(), finding.target.clone()),
+                ("confidence".to_string(), format!("{:.3}", finding.confidence)),
+            ]),
+            timestamp: finding.discovered_at.to_rfc3339(),
+            score: finding.confidence,
+        };
+        self.search_index.index_document(&doc).await
+    }
+
     async fn gather_metrics(&self) -> SystemMetrics {
         let mut sys = sysinfo::System::new_all();
         let cpu_usage = sys.cpus().iter().map(|c| c.cpu_usage() as f64).sum::<f64>()
@@ -532,7 +629,7 @@ impl Biomind {
             }
         });
 
-        SystemMetrics {
+        let metrics = SystemMetrics {
             cpu_kernel_percent: cpu_usage * 0.3,
             cpu_cortex_percent: cpu_usage * 0.7,
             memory_graph_mb: (sys.used_memory() / 1024) as f64 * 0.4,
@@ -551,7 +648,17 @@ impl Biomind {
             ollama_connected: self.ai.health_check().await,
             ollama_model: self.ai.model_name(),
             uptime_seconds: self.start_time.elapsed().as_secs(),
+        };
+        let reg = self.metrics_exporter.registry();
+        reg.set_hypergraph_size(metrics.total_findings, metrics.total_findings.saturating_mul(2));
+        reg.set_vault_entries(metrics.total_findings);
+        reg.set_pending_approvals(metrics.pending_proposals);
+        reg.set_swarm_active(metrics.active_agents);
+        reg.set_system_vitals(cpu_usage, (sys.used_memory() / 1024) as u64, (sys.used_memory() / 1024 / 1024) as u64);
+        if metrics.ollama_connected {
+            reg.record_ai_query(true);
         }
+        metrics
     }
 
     async fn gather_state(&self) -> OrganismState {

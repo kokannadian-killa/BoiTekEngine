@@ -3,6 +3,7 @@
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
 use crate::actor_model::{BiomindActor, BiomindCommand, BiomindResponse, AetherEvent, EventType};
+use crate::interaction_router::{InteractionRouter, InteractionSource};
 use anyhow::Result;
 use log::{info, warn, error, debug};
 use tokio::net::{TcpListener, TcpStream};
@@ -136,14 +137,11 @@ async fn handle_connection(
 
                 match serde_json::from_str::<Value>(&text) {
                     Ok(cmd_json) => {
-                        let cmd = parse_websocket_command(cmd_json);
+                        let cmd = InteractionRouter::from_json(InteractionSource::WebSocket, &cmd_json);
                         match actor.send(cmd).await {
                             Ok(resp) => {
-                                let resp_json = json!({"type": "response", "data": resp});
-                                // We can't serialize BiomindResponse directly with serde in all cases,
-                                // so we convert to a generic JSON response
-                                let resp_str = format!("{:?}", resp); // Simplified for now
-                                let _ = actor.broadcast_event(&format!("Command executed: {}", resp_str));
+                                let resp_json = InteractionRouter::format_response(&resp);
+                                let _ = actor.broadcast_event(&resp_json.to_string());
                             }
                             Err(e) => {
                                 let _ = actor.broadcast_event(&format!("Command error: {}", e));
@@ -169,38 +167,4 @@ async fn handle_connection(
 
     event_task.abort();
     Ok(())
-}
-
-fn parse_websocket_command(json: Value) -> BiomindCommand {
-    let cmd_type = json.get("command").and_then(|v| v.as_str()).unwrap_or("");
-    let target = json.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string();
-
-    match cmd_type {
-        "dream" => BiomindCommand::Dream,
-        "swarm" => BiomindCommand::SwarmAttack { target },
-        "heal" => BiomindCommand::Heal,
-        "speak" => BiomindCommand::Speak { prompt: target },
-        "report" => BiomindCommand::GenerateReport,
-        "patch_gen" => BiomindCommand::GeneratePatches,
-        "patch_apply" => BiomindCommand::ApplyPatch { patch_id: target },
-        "patch_batch" => BiomindCommand::ApplyBatchPatches,
-        "dry_self" => BiomindCommand::DrySelfTest,
-        "dry_dummy" => BiomindCommand::DryDummyTest { target },
-        "dry_all" => BiomindCommand::DryAllTests,
-        "learn" => BiomindCommand::RunAutonomousLearning,
-        "knowledge" => BiomindCommand::QueryKnowledge { query: target },
-        "prospects" => BiomindCommand::FindProspects,
-        "predict" => BiomindCommand::PredictVulnerability { stack: target },
-        "approve" => BiomindCommand::ApproveAction { approval_id: target },
-        "deny" => BiomindCommand::DenyAction { approval_id: target },
-        "metrics" => BiomindCommand::RequestMetrics,
-        "state" => BiomindCommand::RequestState,
-        "forge" => BiomindCommand::ForgeTool {
-            target: target.clone(),
-            vector: json.get("vector").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            output_format: json.get("format").and_then(|v| v.as_str()).unwrap_or("bash").to_string(),
-        },
-        "shutdown" => BiomindCommand::Shutdown,
-        _ => BiomindCommand::RequestState,
-    }
 }
