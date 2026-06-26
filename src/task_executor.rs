@@ -6,6 +6,7 @@ use crate::actor_model::{SwarmTask, TaskType, TaskResult};
 use crate::hypergraph_cortex::{Finding, Severity};
 use anyhow::Result;
 use chrono::Utc;
+use futures::future::join_all;
 use log::{info, warn, error, debug};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -63,6 +64,14 @@ impl TaskExecutor {
                 }
             }
         }
+    }
+
+    /// Execute a batch of swarm tasks concurrently (Integrator call site for dry-all / swarm).
+    pub async fn execute_batch(tasks: Vec<SwarmTask>) -> Vec<TaskResult> {
+        if tasks.is_empty() {
+            return Vec::new();
+        }
+        join_all(tasks.into_iter().map(Self::execute)).await
     }
 }
 
