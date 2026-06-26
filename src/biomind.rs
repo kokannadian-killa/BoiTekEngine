@@ -18,7 +18,6 @@ use crate::swarm::SwarmController;
 use crate::swarm::scribe::{engagement_pack_ws_payload, AuditCompleteEvent, ScribeBot};
 use crate::report_generator::EngagementPackResult;
 use crate::backup_engine::BackupEngine;
-use futures::future::join_all;
 use crate::knowledge_taxonomy::KnowledgeTaxonomy;
 use crate::approval_gate::ApprovalGate;
 use crate::patch_engine::PatchEngine;
@@ -46,7 +45,11 @@ use crate::noospheric_cortex::{NoosphericCortex, SignalDomain};
 use crate::chrysalis_protocol::{ChrysalisProtocol, Phenotype};
 use crate::symbiogenesis::{SymbiogenesisProtocol, PartnerType};
 use crate::aesthetic_void::{AestheticVoid, SubjectType};
-use crate::probability_mining::ProbabilityMiningRig;
+use crate::probability_mining::{
+    FindingRef, HypothesisRef, MiningInput, NetworkPhaseRef, PatternRef, PredictCommand,
+    PredictionRef, ProbabilityMiningRig, SeedAction, SeedProposal, SeedRisk, SignalRef,
+};
+use crate::probability_mining::probability_store::ProbabilityStore;
 use crate::mythogenesis_engine::MythogenesisEngine;
 use crate::liminal_interface::LiminalInterface;
 use crate::lab_forge::LabForge;
@@ -56,11 +59,12 @@ use crate::rbac::{Permission, RBAC};
 use crate::sanitize::Sanitizer;
 use std::path::Path;
 use std::net::SocketAddr;
+use std::collections::HashMap;
 
 use tokio::sync::{mpsc, broadcast, oneshot, RwLock};
 use std::sync::Arc;
 use std::time::Instant;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 use anyhow::Result;
 use log::{info, warn, error, debug};
@@ -115,6 +119,8 @@ pub struct Biomind {
     probability_mining: ProbabilityMiningRig,
     mythogenesis: MythogenesisEngine,
     liminal: LiminalInterface,
+    pending_seed_approvals: HashMap<String, String>,
+    last_seed_dispatch: Option<String>,
     start_time: Instant,
     event_tx: broadcast::Sender<String>,
 }
@@ -181,6 +187,8 @@ impl Biomind {
             crypt, predictor, pattern_recognizer, models, lab_forge, gui_layout, pos_audit, rbac, search_index,
             metrics_exporter, webhook_dispatcher, alerting,
             akashic, noosphere, chrysalis, symbiogenesis, aesthetic_void, probability_mining, mythogenesis, liminal,
+            pending_seed_approvals: HashMap::new(),
+            last_seed_dispatch: None,
             start_time: Instant::now(),
             event_tx,
         })
@@ -239,10 +247,7 @@ impl Biomind {
     }
 
     async fn execute_swarm_tasks(&self, tasks: Vec<SwarmTask>) -> Vec<TaskResult> {
-        if tasks.is_empty() {
-            return Vec::new();
-        }
-        join_all(tasks.into_iter().map(TaskExecutor::execute)).await
+        TaskExecutor::execute_batch(tasks).await
     }
 
     async fn ingest_findings_from_result(
@@ -282,6 +287,433 @@ impl Biomind {
             }
         }
         ingested
+    }
+
+    const MIN_SERIES_POINTS: usize = 2;
+
+    async fn build_mining_input(&mut self, domain: &str, engagement_id: Option<String>) -> MiningInput {
+        let now = Utc::now();
+        let findings: Vec<FindingRef> = self
+            .cortex
+            .get_all_findings()
+            .iter()
+            .map(|f| {
+                let age_hours = (now - f.discovered_at).num_seconds() as f64 / 3600.0;
+                FindingRef {
+                    id: f.id.clone(),
+                    severity: severity_to_f64(&f.severity),
+                    title: f.title.clone(),
+                    discovered_at: f.discovered_at.to_rfc3339(),
+                    age_hours,
+                }
+            })
+            .collect();
+
+        let predictions: Vec<PredictionRef> = self
+            .cortex
+            .get_all_predictions()
+            .iter()
+            .map(|p| {
+                let technique = p.technique.to_lowercase();
+                let timeline_kind = if technique.contains("cert") {
+                    Some("cert".into())
+                } else if technique.contains("patch") {
+                    Some("patch".into())
+                } else if technique.contains("timeline") {
+                    Some("timeline".into())
+                } else {
+                    None
+                };
+                PredictionRef {
+                    id: p.id.clone(),
+                    topic: p.target.clone(),
+                    baseline_confidence: p.confidence,
+                    timeline_kind,
+                }
+            })
+            .collect();
+
+        let patterns_raw = self.pattern_recognizer.extract_from_hypergraph(&self.cortex);
+        let patterns: Vec<PatternRef> = patterns_raw
+            .iter()
+            .map(|p| PatternRef {
+                id: p.id.clone(),
+                label: p.description.clone(),
+                domains: vec![p.source_domain.clone(), p.target_domain.clone()],
+                strength: p.confidence,
+            })
+            .collect();
+
+        let signals_raw = self.noosphere.latest_signals(200).await;
+        let noosphere_signals: Vec<SignalRef> = signals_raw
+            .iter()
+            .map(|s| SignalRef {
+                key: s.id.clone(),
+                value: s.intensity,
+                variance: (s.entropy / 8.0).clamp(0.0, 1.0),
+                source: format!("{}:{}", s.domain.as_str(), s.source),
+            })
+            .collect();
+
+        let held_hypotheses: Vec<HypothesisRef> = self
+            .superposition
+            .pending()
+            .iter()
+            .map(|h| HypothesisRef {
+                id: h.id.to_string(),
+                label: h.label.clone(),
+                confidence: h.confidence,
+            })
+            .collect();
+
+        MiningInput {
+            domain: domain.to_string(),
+            findings,
+            predictions,
+            patterns,
+            noosphere_signals,
+            held_hypotheses,
+            taxonomy_node_count: self.taxonomy.search("").len(),
+            engagement_id,
+            network_phase: self.compute_network_phase(),
+        }
+    }
+
+    fn compute_network_phase(&self) -> Option<NetworkPhaseRef> {
+        if self.holo.peers.is_empty() {
+            return None;
+        }
+        let total = self.holo.peers.len() as f64;
+        let complete = self
+            .holo
+            .peers
+            .values()
+            .filter(|p| p.state == PeerState::Complete)
+            .count() as f64;
+        let error = self
+            .holo
+            .peers
+            .values()
+            .filter(|p| p.state == PeerState::Error)
+            .count() as f64;
+        let absorbed = self
+            .holo
+            .peers
+            .values()
+            .filter(|p| p.absorbed_from.is_some())
+            .count() as f64;
+        Some(NetworkPhaseRef {
+            peer_churn: ((complete + absorbed) / total).clamp(0.0, 1.0),
+            partition_risk: (error / total).clamp(0.0, 1.0),
+        })
+    }
+
+    async fn noosphere_time_series(
+        &self,
+        domain: SignalDomain,
+        min_points: usize,
+    ) -> Option<Vec<(DateTime<Utc>, f64)>> {
+        let signals = self.noosphere.latest_signals(500).await;
+        let mut series: Vec<(DateTime<Utc>, f64)> = signals
+            .iter()
+            .filter(|s| std::mem::discriminant(&s.domain) == std::mem::discriminant(&domain))
+            .filter_map(|s| {
+                chrono::DateTime::parse_from_rfc3339(&s.timestamp)
+                    .ok()
+                    .map(|t| (t.with_timezone(&Utc), s.intensity))
+            })
+            .collect();
+        series.sort_by_key(|(t, _)| *t);
+        if series.len() >= min_points {
+            Some(series)
+        } else {
+            None
+        }
+    }
+
+    fn cortex_finding_series(&self, min_points: usize) -> Option<Vec<(DateTime<Utc>, f64)>> {
+        let mut findings = self.cortex.get_all_findings();
+        if findings.len() < min_points {
+            return None;
+        }
+        findings.sort_by_key(|f| f.discovered_at);
+        Some(
+            findings
+                .iter()
+                .map(|f| (f.discovered_at, f.confidence))
+                .collect(),
+        )
+    }
+
+    async fn append_prediction_extension(
+        &mut self,
+        command: PredictCommand,
+        domain: &str,
+        target: &str,
+        baseline_msg: String,
+        baseline_confidence: f64,
+        engagement_id: Option<String>,
+    ) -> BiomindResponse {
+        let input = self
+            .build_mining_input(domain, engagement_id)
+            .await;
+        match self
+            .probability_mining
+            .extend_prediction(command, target, baseline_confidence, &input)
+            .await
+        {
+            Ok(ext) => {
+                if ext.veins_discovered > 0 {
+                    self.emit_ws(
+                        "tree_collapsed",
+                        json!({
+                            "root_state": target,
+                            "dominant_branch": ext.dominant_branch,
+                            "total_entropy": ext.tree_entropy,
+                            "branches": [],
+                            "timing_hint": ext.narrative,
+                        }),
+                    );
+                }
+                BiomindResponse::Success(format!(
+                    "{} | {}",
+                    baseline_msg,
+                    ProbabilityMiningRig::format_extension_cli(&ext)
+                ))
+            }
+            Err(e) => BiomindResponse::Success(format!(
+                "{} | mining extension skipped: {}",
+                baseline_msg, e
+            )),
+        }
+    }
+
+    fn seed_proposal_payload(proposal: &SeedProposal) -> serde_json::Value {
+        json!({
+            "id": proposal.id,
+            "proposal_id": proposal.id,
+            "vein_id": proposal.vein_id,
+            "vein_type": format!("{:?}", proposal.vein_type),
+            "action": serde_json::to_value(&proposal.action).unwrap_or(json!(proposal.rationale)),
+            "seed_action": proposal.action,
+            "risk": format!("{:?}", proposal.risk),
+            "risk_level": format!("{:?}", proposal.risk),
+            "confidence": proposal.confidence,
+            "status": format!("{:?}", proposal.status).to_lowercase(),
+            "proposed_at": proposal.proposed_at,
+            "rationale": proposal.rationale,
+        })
+    }
+
+    fn seed_risk_label(risk: &SeedRisk) -> &'static str {
+        match risk {
+            SeedRisk::Low => "low",
+            SeedRisk::Medium => "medium",
+            SeedRisk::High => "high",
+        }
+    }
+
+    fn emit_probability_vein(&self, vein: &crate::probability_mining::ProbabilityVein) {
+        self.emit_ws(
+            "probability_vein",
+            json!({
+                "id": vein.id,
+                "domain": vein.domain,
+                "vein_type": format!("{:?}", vein.vein_type),
+                "uncertainty_depth": vein.uncertainty_depth,
+                "evidence_ids": vein.evidence_ids,
+                "discovered_at": vein.discovered_at,
+            }),
+        );
+    }
+
+    async fn dispatch_seed_proposal(
+        &mut self,
+        proposal: SeedProposal,
+    ) -> Result<String> {
+        let action_label = serde_json::to_string(&proposal.action)?;
+        let trigger = format!("proposal:{}", proposal.id);
+        let vein_id = proposal.vein_id.clone();
+        let confidence = proposal.confidence;
+        let seed = self
+            .probability_mining
+            .plant_seed(
+                &vein_id,
+                &action_label,
+                &Utc::now().to_rfc3339(),
+                &trigger,
+                confidence,
+            )
+            .await?;
+        self.last_seed_dispatch = Some(seed.id.clone());
+
+        let approved_payload = Self::seed_proposal_payload(&proposal);
+        let dispatch_summary = match &proposal.action {
+            SeedAction::RunSwarm { target } => match Box::pin(self.process_command(
+                BiomindCommand::SwarmAttack {
+                    target: target.clone(),
+                },
+            ))
+            .await
+            {
+                BiomindResponse::Success(m) | BiomindResponse::Error(m) => m,
+                _ => "swarm dispatched".to_string(),
+            },
+            SeedAction::RunDryLab { template_id } => match Box::pin(self.process_command(
+                BiomindCommand::DryDummyTest {
+                    target: template_id.clone(),
+                },
+            ))
+            .await
+            {
+                BiomindResponse::Success(m) | BiomindResponse::Error(m) => m,
+                _ => "dry lab dispatched".to_string(),
+            },
+            SeedAction::RunAutonomousLearning => {
+                match Box::pin(self.process_command(BiomindCommand::RunAutonomousLearning)).await
+                {
+                    BiomindResponse::Success(m) | BiomindResponse::Error(m) => m,
+                    _ => "learning dispatched".to_string(),
+                }
+            }
+            SeedAction::RunProspectScan { pattern } => match Box::pin(self.process_command(
+                BiomindCommand::MineProspect {
+                    pattern: pattern.clone(),
+                },
+            ))
+            .await
+            {
+                BiomindResponse::Success(m) | BiomindResponse::Error(m) => m,
+                _ => "prospect scan dispatched".to_string(),
+            },
+            SeedAction::ScheduleReport { engagement_id: _ } => {
+                match Box::pin(self.process_command(BiomindCommand::GenerateReport)).await {
+                    BiomindResponse::ReportGenerated(r) => {
+                        format!("report generated ({} bytes)", r.len())
+                    }
+                    BiomindResponse::Success(m) | BiomindResponse::Error(m) => m,
+                    _ => "report dispatched".to_string(),
+                }
+            }
+            SeedAction::HoldHypothesis { label } => {
+                let summary = format!("hypothesis held: {}", label);
+                self.superposition.hold(label, confidence);
+                summary
+            }
+        };
+
+        let mut approved = approved_payload;
+        if let Some(obj) = approved.as_object_mut() {
+            obj.insert("status".to_string(), json!("approved"));
+            obj.insert("seed_id".to_string(), json!(seed.id));
+        }
+        self.emit_ws("seed_approved", approved);
+        Ok(format!("seed {} planted | {}", seed.id, dispatch_summary))
+    }
+
+    async fn record_seed_outcome_if_pending(&mut self, actual_score: f64, notes: &str) {
+        let Some(seed_id) = self.last_seed_dispatch.clone() else {
+            return;
+        };
+        if let Err(e) = self
+            .probability_mining
+            .record_outcome(&seed_id, 0.7, actual_score, notes, None)
+            .await
+        {
+            warn!("seed outcome record failed for {}: {}", seed_id, e);
+        }
+        self.last_seed_dispatch = None;
+    }
+
+    async fn overnight_probability_pass(&mut self) -> String {
+        let input = self.build_mining_input("overnight", None).await;
+        let veins = match self.probability_mining.mine_from_input(&input).await {
+            Ok(v) => v,
+            Err(e) => return format!("overnight mine skipped: {}", e),
+        };
+
+        for vein in &veins {
+            self.emit_probability_vein(vein);
+        }
+
+        let mut auto = 0usize;
+        let mut queued = 0usize;
+        for vein in veins.iter().take(3) {
+            match self.probability_mining.propose_seed(&vein.id).await {
+                Ok(proposal) => {
+                    self.emit_ws("seed_proposed", Self::seed_proposal_payload(&proposal));
+                    if proposal.risk == SeedRisk::Low
+                        && matches!(
+                            proposal.action,
+                            SeedAction::RunDryLab { .. }
+                                | SeedAction::RunAutonomousLearning
+                                | SeedAction::HoldHypothesis { .. }
+                        )
+                    {
+                        if Box::pin(self.dispatch_seed_proposal(proposal.clone()))
+                            .await
+                            .is_ok()
+                        {
+                            auto += 1;
+                        }
+                    } else {
+                        let approval = self
+                            .approval_gate
+                            .request_approval(
+                                &proposal.id,
+                                "seed_propose",
+                                Self::seed_risk_label(&proposal.risk),
+                            )
+                            .await;
+                        self.pending_seed_approvals
+                            .insert(approval.id.clone(), proposal.id.clone());
+                        queued += 1;
+                    }
+                }
+                Err(e) => warn!("overnight seed propose failed for {}: {}", vein.id, e),
+            }
+        }
+
+        format!(
+            "overnight mine: {} veins | auto-dispatched {} low-risk dry seeds | {} queued for approval",
+            veins.len(),
+            auto,
+            queued
+        )
+    }
+
+    async fn ingest_learner_batch_to_noosphere(&self, entries: Vec<(String, String)>) -> usize {
+        if entries.is_empty() {
+            return 0;
+        }
+        match self.noosphere.feed_learner_batch(&entries).await {
+            Ok(r) => r.node_delta,
+            Err(e) => {
+                warn!("learner batch noosphere feed failed: {}", e);
+                0
+            }
+        }
+    }
+
+    fn findings_to_learner_entries(
+        findings: &[crate::hypergraph_cortex::Finding],
+    ) -> Vec<(String, String)> {
+        findings
+            .iter()
+            .map(|f| {
+                let category = match f.severity {
+                    crate::hypergraph_cortex::Severity::Critical
+                    | crate::hypergraph_cortex::Severity::High => "infrastructure",
+                    crate::hypergraph_cortex::Severity::Medium
+                    | crate::hypergraph_cortex::Severity::Low => "network",
+                    crate::hypergraph_cortex::Severity::Info => "social",
+                };
+                (
+                    category.to_string(),
+                    format!("{} — {}", f.title, f.description),
+                )
+            })
+            .collect()
     }
 
     /// The main actor loop. Processes one command at a time. No races. No deadlocks.
@@ -380,6 +812,8 @@ impl Biomind {
                 }
 
                 let results = self.execute_swarm_tasks(tasks).await;
+                let result_count = results.len();
+                let success_count = results.iter().filter(|r| r.success).count();
                 let mut all_findings = Vec::new();
                 let mut output_bytes = 0usize;
                 for (i, result) in results.into_iter().enumerate() {
@@ -407,11 +841,37 @@ impl Biomind {
                     }
                 }
 
-                let audit_msg = format!("{} findings against {}", all_findings.len(), target);
+                let fed = self
+                    .ingest_learner_batch_to_noosphere(Self::findings_to_learner_entries(
+                        &all_findings,
+                    ))
+                    .await;
+
+                let audit_msg = format!(
+                    "{} findings against {} | noosphere Δ{}",
+                    all_findings.len(),
+                    target,
+                    fed
+                );
                 self.vault_commit("swarm", "attack_campaign", &audit_msg).await;
                 let engagement_id = format!("swarm_{}", target.replace('.', "_"));
                 let pack = self.finish_audit(&engagement_id);
                 let _ = self.vault_commit("scribe", "post_audit_report", &pack.assessment).await;
+                let swarm_score = if result_count == 0 {
+                    0.0
+                } else {
+                    success_count as f64 / result_count as f64
+                };
+                self.record_seed_outcome_if_pending(
+                    swarm_score,
+                    &format!(
+                        "swarm {} against {} | {} findings",
+                        result_count,
+                        target,
+                        all_findings.len()
+                    ),
+                )
+                .await;
                 BiomindResponse::ReportGenerated(pack.assessment)
             }
 
@@ -534,8 +994,11 @@ impl Biomind {
             BiomindCommand::DryAllTests => {
                 self.aether.broadcast("RUNNING ALL DRY TESTS (AUTONOMOUS LEARNING MODE)...");
                 let mut results = self.dry_test.run_all_tests().await;
-                for lab in self.lab_forge.active_labs() {
-                    let task = SwarmTask {
+                let lab_tasks: Vec<SwarmTask> = self
+                    .lab_forge
+                    .active_labs()
+                    .iter()
+                    .map(|lab| SwarmTask {
                         id: format!("dry-lab-{}", lab.id),
                         task_type: TaskType::DryTest,
                         target: lab.name.clone(),
@@ -544,25 +1007,52 @@ impl Biomind {
                         dry_run: true,
                         requires_approval: false,
                         created_at: Utc::now().to_rfc3339(),
-                    };
-                    results.push(TaskExecutor::execute(task).await);
-                }
+                    })
+                    .collect();
+                results.extend(TaskExecutor::execute_batch(lab_tasks).await);
                 let total_findings: usize = results.iter().map(|r| r.findings.len()).sum();
+                let mut ingested_findings = Vec::new();
                 for result in &results {
-                    let _ = self.ingest_findings_from_result(result, "dry_all").await;
+                    ingested_findings
+                        .extend(self.ingest_findings_from_result(result, "dry_all").await);
                 }
+                let fed = self
+                    .ingest_learner_batch_to_noosphere(Self::findings_to_learner_entries(
+                        &ingested_findings,
+                    ))
+                    .await;
                 self.emit_swarm_data_progress("dry_all", results.len(), results.len(), total_findings, 0);
                 let engagement_id = format!("dry_all_{}", chrono::Utc::now().format("%Y%m%d_%H%M%S"));
                 let pack = self.finish_audit(&engagement_id);
                 let _ = self.vault_commit("scribe", "dry_all_report", &pack.assessment).await;
-                self.vault.audit("dry_test", "all_tests", &format!("{} findings from {} tests", total_findings, results.len())).await.ok();
-                BiomindResponse::Success(format!("{} dry tests completed. {} synthetic findings for training.", results.len(), total_findings))
+                let outcome_score = if results.is_empty() {
+                    0.0
+                } else {
+                    results.iter().filter(|r| r.success).count() as f64 / results.len() as f64
+                };
+                self.record_seed_outcome_if_pending(
+                    outcome_score,
+                    &format!("dry_all {} tests, {} findings", results.len(), total_findings),
+                )
+                .await;
+                self.vault.audit("dry_test", "all_tests", &format!("{} findings from {} tests | noosphere Δ{}", total_findings, results.len(), fed)).await.ok();
+                BiomindResponse::Success(format!("{} dry tests completed. {} synthetic findings for training. noosphere Δ{}.", results.len(), total_findings, fed))
             }
 
             BiomindCommand::RunAutonomousLearning => {
                 self.aether.broadcast("AUTONOMOUS LEARNING CYCLE STARTED...");
                 let result = self.learner.run_cycle().await;
                 let patterns = self.pattern_recognizer.extract_from_hypergraph(&self.cortex);
+                let entries: Vec<(String, String)> = patterns
+                    .iter()
+                    .map(|p| {
+                        (
+                            "social".to_string(),
+                            format!("{} ({}/{})", p.description, p.source_domain, p.target_domain),
+                        )
+                    })
+                    .collect();
+                let fed = self.ingest_learner_batch_to_noosphere(entries).await;
                 self.vault.audit("learner", "autonomous_cycle", &result).await.ok();
                 self.emit_ws(
                     "learn_result",
@@ -570,9 +1060,17 @@ impl Biomind {
                         "message": result,
                         "patterns": patterns.len(),
                         "cortex_nodes": self.cortex.node_count(),
+                        "noosphere_delta": fed,
                     }),
                 );
-                BiomindResponse::Success(format!("{} | {} patterns extracted", result, patterns.len()))
+                let overnight = self.overnight_probability_pass().await;
+                BiomindResponse::Success(format!(
+                    "{} | {} patterns extracted | noosphere Δ{} | {}",
+                    result,
+                    patterns.len(),
+                    fed,
+                    overnight
+                ))
             }
 
             BiomindCommand::QueryKnowledge { query } => {
@@ -602,31 +1100,147 @@ impl Biomind {
                     predicted_at: result.created_at,
                     technique: format!("{:?}", result.domain),
                 }).ok();
-                BiomindResponse::Success(format!("{} (confidence: {:.0}%)", result.prediction, result.confidence * 100.0))
+                let baseline = format!(
+                    "{} (confidence: {:.0}%)",
+                    result.prediction,
+                    result.confidence * 100.0
+                );
+                self.append_prediction_extension(
+                    PredictCommand::Vulnerability,
+                    "vulnerability",
+                    &stack,
+                    baseline,
+                    result.confidence,
+                    None,
+                )
+                .await
             }
 
             BiomindCommand::PredictAnything { target } => {
                 let results = self.predictor.predict_anything(&target, &self.cortex, &self.taxonomy).await;
                 let patterns = self.pattern_recognizer.extract_from_hypergraph(&self.cortex);
-                BiomindResponse::Success(format!("{} predictions for {} | {} patterns", results.len(), target, patterns.len()))
+                let avg_conf = if results.is_empty() {
+                    0.5
+                } else {
+                    results.iter().map(|r| r.confidence).sum::<f64>() / results.len() as f64
+                };
+                let baseline = format!(
+                    "{} predictions for {} | {} patterns",
+                    results.len(),
+                    target,
+                    patterns.len()
+                );
+                self.append_prediction_extension(
+                    PredictCommand::Anything,
+                    "general",
+                    &target,
+                    baseline,
+                    avg_conf,
+                    None,
+                )
+                .await
             }
 
             BiomindCommand::PredictSocial { topic } => {
-                let samples = synthetic_series(14);
+                let sample_count = self
+                    .noosphere
+                    .latest_signals(500)
+                    .await
+                    .iter()
+                    .filter(|s| matches!(s.domain, SignalDomain::SocialTide))
+                    .count();
+                let samples = match self
+                    .noosphere_time_series(SignalDomain::SocialTide, Self::MIN_SERIES_POINTS)
+                    .await
+                {
+                    Some(s) => s,
+                    None => {
+                        return BiomindResponse::Error(format!(
+                            "Insufficient noosphere data for social trend on '{}': need ≥{} SocialTide samples (have {}). Ingest via noosphere-ingest social first.",
+                            topic,
+                            Self::MIN_SERIES_POINTS,
+                            sample_count
+                        ));
+                    }
+                };
                 let result = self.predictor.predict_social_trend(&topic, &samples).await;
-                BiomindResponse::Success(format!("{} | model {}", result.prediction, result.model_version))
+                let baseline = format!("{} | model {}", result.prediction, result.model_version);
+                self.append_prediction_extension(
+                    PredictCommand::Social,
+                    "social",
+                    &topic,
+                    baseline,
+                    result.confidence,
+                    None,
+                )
+                .await
             }
 
             BiomindCommand::PredictMarket { indicator } => {
-                let samples = synthetic_series(30);
+                let sample_count = self
+                    .noosphere
+                    .latest_signals(500)
+                    .await
+                    .iter()
+                    .filter(|s| matches!(s.domain, SignalDomain::FinancialPulse))
+                    .count();
+                let samples = match self
+                    .noosphere_time_series(SignalDomain::FinancialPulse, Self::MIN_SERIES_POINTS)
+                    .await
+                {
+                    Some(s) => s,
+                    None => {
+                        return BiomindResponse::Error(format!(
+                            "Insufficient noosphere data for market trend on '{}': need ≥{} FinancialPulse samples (have {}). Ingest via noosphere-ingest financial first.",
+                            indicator,
+                            Self::MIN_SERIES_POINTS,
+                            sample_count
+                        ));
+                    }
+                };
                 let result = self.predictor.predict_trend(&indicator, &samples).await;
-                BiomindResponse::Success(format!("{} | model {}", result.prediction, result.model_version))
+                let baseline = format!("{} | model {}", result.prediction, result.model_version);
+                self.append_prediction_extension(
+                    PredictCommand::Market,
+                    "market",
+                    &indicator,
+                    baseline,
+                    result.confidence,
+                    None,
+                )
+                .await
             }
 
             BiomindCommand::PredictAdoption { technology } => {
-                let samples = synthetic_series(24);
+                let noosphere_count = self.noosphere.latest_signals(500).await.len();
+                let cortex_count = self.cortex.get_all_findings().len();
+                let samples = if let Some(s) = self
+                    .noosphere_time_series(SignalDomain::CyberThreat, Self::MIN_SERIES_POINTS)
+                    .await
+                {
+                    s
+                } else if let Some(s) = self.cortex_finding_series(Self::MIN_SERIES_POINTS) {
+                    s
+                } else {
+                    return BiomindResponse::Error(format!(
+                        "Insufficient data for adoption curve on '{}': need ≥{} time-series points from noosphere (have {} signals) or cortex findings (have {}). Run dry-all or noosphere-ingest first.",
+                        technology,
+                        Self::MIN_SERIES_POINTS,
+                        noosphere_count,
+                        cortex_count
+                    ));
+                };
                 let result = self.predictor.predict_adoption(&technology, &samples).await;
-                BiomindResponse::Success(format!("{} | model {}", result.prediction, result.model_version))
+                let baseline = format!("{} | model {}", result.prediction, result.model_version);
+                self.append_prediction_extension(
+                    PredictCommand::Adoption,
+                    "adoption",
+                    &technology,
+                    baseline,
+                    result.confidence,
+                    None,
+                )
+                .await
             }
 
             BiomindCommand::RegisterModel { path, name } => {
@@ -787,6 +1401,44 @@ impl Biomind {
                     resolved_by: "admin".to_string(),
                 }).await;
                 self.approval_gate.approve(&approval_id).await;
+
+                if let Some(proposal_id) = self.pending_seed_approvals.remove(&approval_id) {
+                    match ProbabilityStore::open_default() {
+                        Ok(store) => match store.get_proposal(&proposal_id) {
+                            Ok(Some(proposal)) => {
+                                match Box::pin(self.dispatch_seed_proposal(proposal)).await {
+                                    Ok(msg) => {
+                                        self.vault.audit("approval", "seed_approved", &approval_id).await.ok();
+                                        return BiomindResponse::Success(format!(
+                                            "Action {} approved | {}",
+                                            approval_id, msg
+                                        ));
+                                    }
+                                    Err(e) => {
+                                        return BiomindResponse::Error(format!(
+                                            "Seed dispatch failed after approval: {}",
+                                            e
+                                        ));
+                                    }
+                                }
+                            }
+                            Ok(None) => {}
+                            Err(e) => {
+                                return BiomindResponse::Error(format!(
+                                    "Seed proposal lookup failed: {}",
+                                    e
+                                ));
+                            }
+                        },
+                        Err(e) => {
+                            return BiomindResponse::Error(format!(
+                                "Probability store unavailable: {}",
+                                e
+                            ));
+                        }
+                    }
+                }
+
                 self.vault.audit("approval", "approved", &approval_id).await.ok();
                 BiomindResponse::Success(format!("Action {} approved", approval_id))
             }
@@ -937,12 +1589,14 @@ impl Biomind {
                     "taxonomy_after": self.taxonomy.search("").len(),
                 });
                 self.emit_ws("learn_result", growth_json.clone());
+                let overnight = self.overnight_probability_pass().await;
                 BiomindResponse::Success(format!(
-                    "Nightly loop complete | dry={} learn={} ingest={} | {}",
+                    "Nightly loop complete | dry={} learn={} ingest={} | {} | {}",
                     dry_ok,
                     learn_ok,
                     ingested,
-                    growth_json
+                    growth_json,
+                    overnight
                 ))
             }
 
@@ -1045,12 +1699,139 @@ impl Biomind {
                 }
             }
 
-            BiomindCommand::MineProbability { domain } => {
-                match self.probability_mining.prospect(&domain).await {
-                    Ok(veins) => BiomindResponse::Success(format!("Probability mining: {} veins in {}", veins.len(), domain)),
+            BiomindCommand::MineProbability { domain, target } => {
+                let engagement = target.clone();
+                let input = self
+                    .build_mining_input(&domain, engagement)
+                    .await;
+                match self.probability_mining.mine_from_input(&input).await {
+                    Ok(veins) => {
+                        for vein in &veins {
+                            self.emit_probability_vein(vein);
+                        }
+                        BiomindResponse::Success(format!(
+                            "Probability mining: {} veins in {}\n{}",
+                            veins.len(),
+                            domain,
+                            ProbabilityMiningRig::format_veins_cli(&veins)
+                        ))
+                    }
                     Err(e) => BiomindResponse::Error(format!("Probability mining failed: {}", e)),
                 }
             }
+
+            BiomindCommand::MineProspect { pattern } => {
+                let input = self
+                    .build_mining_input("prospect", Some(pattern.clone()))
+                    .await;
+                match self.probability_mining.mine_prospect(&pattern, &input).await {
+                    Ok(result) => {
+                        for vein in &result.veins {
+                            self.emit_probability_vein(vein);
+                        }
+                        if let Some(top) = result.prospects.first() {
+                            self.emit_ws(
+                                "tree_collapsed",
+                                json!({
+                                    "root_state": pattern,
+                                    "dominant_branch": top.vein_id,
+                                    "total_entropy": 1.0 - top.score,
+                                    "branches": result.prospects.iter().take(5).map(|p| json!({
+                                        "id": p.vein_id,
+                                        "score": p.score,
+                                        "timing_hint": p.timing_hint,
+                                    })).collect::<Vec<_>>(),
+                                    "timing_hint": top.timing_hint,
+                                    "engagement_timing_hint": top.timing_hint,
+                                }),
+                            );
+                        }
+                        let prospects = self
+                            .prospector
+                            .find_by_pattern_vein_backed(&pattern, &result)
+                            .await;
+                        BiomindResponse::Success(format!(
+                            "{} | client_prospector: {} vein-backed matches\n{}",
+                            ProbabilityMiningRig::format_prospects_cli(&result),
+                            prospects.len(),
+                            ProbabilityMiningRig::format_veins_cli(&result.veins)
+                        ))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Prospect mining failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::ProbabilityStats => {
+                let stats = self.probability_mining.stats().await;
+                BiomindResponse::Success(format!(
+                    "Probability stats | veins={} active={} collapsed={} seeds={} detonated={} trees={} proposals={} outcomes={} avg_entropy={:.3}",
+                    stats.total_veins,
+                    stats.active_mines,
+                    stats.collapsed_veins,
+                    stats.total_seeds,
+                    stats.detonated_seeds,
+                    stats.total_trees,
+                    stats.total_proposals,
+                    stats.total_outcomes,
+                    stats.average_entropy
+                ))
+            }
+
+            BiomindCommand::SeedPropose { vein_id } => {
+                match self.probability_mining.propose_seed(&vein_id).await {
+                    Ok(proposal) => {
+                        self.emit_ws("seed_proposed", Self::seed_proposal_payload(&proposal));
+                        let approval = self
+                            .approval_gate
+                            .request_approval(
+                                &proposal.id,
+                                "seed_propose",
+                                Self::seed_risk_label(&proposal.risk),
+                            )
+                            .await;
+                        self.pending_seed_approvals
+                            .insert(approval.id.clone(), proposal.id.clone());
+                        BiomindResponse::Success(format!(
+                            "{} | pending approval: {}",
+                            ProbabilityMiningRig::format_proposal_cli(&proposal),
+                            approval.id
+                        ))
+                    }
+                    Err(e) => BiomindResponse::Error(format!("Seed proposal failed: {}", e)),
+                }
+            }
+
+            BiomindCommand::VeinList => match ProbabilityStore::open_default() {
+                Ok(store) => {
+                    let veins = store.list_veins().unwrap_or_default();
+                    BiomindResponse::Success(ProbabilityMiningRig::format_veins_cli(&veins))
+                }
+                Err(e) => BiomindResponse::Error(format!("Vein list failed: {}", e)),
+            },
+
+            BiomindCommand::SeedList => match ProbabilityStore::open_default() {
+                Ok(store) => {
+                    let mut lines = Vec::new();
+                    for proposal in store.list_proposals().unwrap_or_default() {
+                        lines.push(ProbabilityMiningRig::format_proposal_cli(&proposal));
+                    }
+                    for seed in store.list_seeds().unwrap_or_default() {
+                        lines.push(format!(
+                            "Planted seed {} | action={} | detonated={} | outcome={}",
+                            seed.id,
+                            seed.action,
+                            seed.detonated,
+                            seed.outcome.as_deref().unwrap_or("pending")
+                        ));
+                    }
+                    if lines.is_empty() {
+                        BiomindResponse::Success("No seed proposals or planted seeds in store.".to_string())
+                    } else {
+                        BiomindResponse::Success(lines.join("\n"))
+                    }
+                }
+                Err(e) => BiomindResponse::Error(format!("Seed list failed: {}", e)),
+            },
 
             BiomindCommand::GenerateScripture { event_type, event_data, entities } => {
                 let entity_refs: Vec<&str> = entities.iter().map(String::as_str).collect();
@@ -1228,6 +2009,16 @@ impl Biomind {
     }
 }
 
+fn severity_to_f64(severity: &crate::hypergraph_cortex::Severity) -> f64 {
+    match severity {
+        crate::hypergraph_cortex::Severity::Critical => 1.0,
+        crate::hypergraph_cortex::Severity::High => 0.8,
+        crate::hypergraph_cortex::Severity::Medium => 0.6,
+        crate::hypergraph_cortex::Severity::Low => 0.4,
+        crate::hypergraph_cortex::Severity::Info => 0.2,
+    }
+}
+
 fn symbio_mesh_payload(partners: &[crate::symbiogenesis::SymbioticPartner]) -> serde_json::Value {
     json!({
         "partners": partners,
@@ -1272,16 +2063,5 @@ fn parse_subject_type(value: &str) -> SubjectType {
         "poem" => SubjectType::Poem,
         _ => SubjectType::Algorithm,
     }
-}
-
-fn synthetic_series(days: usize) -> Vec<(chrono::DateTime<Utc>, f64)> {
-    let mut series = Vec::with_capacity(days.max(2));
-    let mut value = 0.45;
-    for idx in 0..days.max(2) {
-        let offset = (days.max(2) - idx) as i64;
-        value = (value + (idx as f64 % 7.0) * 0.013 - 0.02).clamp(0.05, 0.98);
-        series.push((Utc::now() - chrono::Duration::days(offset), value));
-    }
-    series
 }
 

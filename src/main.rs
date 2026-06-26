@@ -125,6 +125,18 @@ enum Commands {
     PredictMarket { indicator: String },
     /// Predict adoption curve
     PredictAdoption { technology: String },
+    /// Full probability mine pass (domain + target)
+    Mine { domain: String, target: String },
+    /// Client prospecting veins + ranked prospects
+    MineProspect { pattern: String },
+    /// Probability mining statistics
+    ProbabilityStats,
+    /// Propose a seed from a mined vein (approval queue)
+    SeedPropose { vein_id: String },
+    /// List persisted probability veins
+    VeinList,
+    /// List seed proposals and planted seeds
+    SeedList,
     /// POS retail audit
     PosAudit { target: String },
     /// Model registry commands
@@ -335,6 +347,41 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
             println!("{}", format_response(resp));
         }
 
+        Commands::Mine { domain, target } => {
+            let resp = actor
+                .send(BiomindCommand::MineProbability {
+                    domain,
+                    target: Some(target),
+                })
+                .await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::MineProspect { pattern } => {
+            let resp = actor.send(BiomindCommand::MineProspect { pattern }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::ProbabilityStats => {
+            let resp = actor.send(BiomindCommand::ProbabilityStats).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::SeedPropose { vein_id } => {
+            let resp = actor.send(BiomindCommand::SeedPropose { vein_id }).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::VeinList => {
+            let resp = actor.send(BiomindCommand::VeinList).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::SeedList => {
+            let resp = actor.send(BiomindCommand::SeedList).await?;
+            println!("{}", format_response(resp));
+        }
+
         Commands::PosAudit { target } => {
             println!("Running POS audit on: {}", target);
             let resp = actor.send(BiomindCommand::PosAudit { target }).await?;
@@ -415,6 +462,9 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
                         }
                         scheduler::JobType::DryTestBatch => {
                             scheduler_actor.send(BiomindCommand::RunNightlyLearnLoop).await.map(|resp| format_response(resp))
+                        }
+                        scheduler::JobType::ProspectScan => {
+                            scheduler_actor.send(BiomindCommand::MineProspect { pattern: "all".to_string() }).await.map(|resp| format_response(resp))
                         }
                         _ => Ok(format!("No-op job {}", job.name)),
                     };

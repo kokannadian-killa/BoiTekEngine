@@ -137,9 +137,44 @@ impl InteractionRouter {
                 subject_type: payload.get("subject_type").and_then(|v| v.as_str()).unwrap_or("Algorithm").to_string(),
                 code: payload.get("code").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
             },
-            "mine_probability" => BiomindCommand::MineProbability {
-                domain: payload.get("domain").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+            "mine" | "mine_probability" => {
+                let domain = payload
+                    .get("domain")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target);
+                let mine_target = payload
+                    .get("target")
+                    .and_then(|v| v.as_str())
+                    .map(String::from)
+                    .or_else(|| {
+                        if target.is_empty() {
+                            None
+                        } else {
+                            Some(target.to_string())
+                        }
+                    });
+                BiomindCommand::MineProbability {
+                    domain: domain.to_string(),
+                    target: mine_target,
+                }
+            }
+            "mine_prospect" | "mine-prospect" => BiomindCommand::MineProspect {
+                pattern: payload
+                    .get("pattern")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
             },
+            "probability_stats" | "probability-stats" => BiomindCommand::ProbabilityStats,
+            "seed_propose" | "seed-propose" => BiomindCommand::SeedPropose {
+                vein_id: payload
+                    .get("vein_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+            },
+            "vein_list" | "vein-list" => BiomindCommand::VeinList,
+            "seed_list" | "seed-list" => BiomindCommand::SeedList,
             "generate_scripture" => BiomindCommand::GenerateScripture {
                 event_type: payload.get("event_type").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
                 event_data: payload.get("event_data").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
@@ -293,7 +328,12 @@ impl InteractionRouter {
             BiomindCommand::SymbioDrift { .. } => "symbio_drift",
             BiomindCommand::SymbioStatus => "symbio_status",
             BiomindCommand::AestheticJudge { .. } => "aesthetic_judge",
-            BiomindCommand::MineProbability { .. } => "mine_probability",
+            BiomindCommand::MineProbability { .. } => "mine",
+            BiomindCommand::MineProspect { .. } => "mine_prospect",
+            BiomindCommand::ProbabilityStats => "probability_stats",
+            BiomindCommand::SeedPropose { .. } => "seed_propose",
+            BiomindCommand::VeinList => "vein_list",
+            BiomindCommand::SeedList => "seed_list",
             BiomindCommand::GenerateScripture { .. } => "generate_scripture",
             BiomindCommand::LiminalRecord { .. } => "liminal_record",
             BiomindCommand::RegisterModel { .. } => "model_add",
