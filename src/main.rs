@@ -16,6 +16,7 @@ mod the_healer;
 mod swarm_forge;
 mod dreaming_engine;
 mod hardware_interface;
+mod rate_limiter;
 mod the_vault;
 mod swarm;
 mod knowledge_taxonomy;
@@ -487,7 +488,9 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
                 })
             }).await?;
             let event_rx = event_tx.subscribe();
-            let ws_server = websocket_server::WebSocketServer::new(actor.clone(), event_rx, 8765);
+            let rate_limiter = std::sync::Arc::new(rate_limiter::RateLimiter::with_defaults());
+            let ws_server =
+                websocket_server::WebSocketServer::new(actor.clone(), event_rx, 8765, rate_limiter);
             let gui_static = gui_server::GuiServer::new("gui").with_port(8080);
             tokio::select! {
                 r = ws_server.run() => r?,

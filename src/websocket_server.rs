@@ -2,16 +2,18 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use crate::actor_model::{BiomindActor, BiomindCommand, BiomindResponse, AetherEvent, EventType};
+use crate::actor_model::{BiomindActor, BiomindCommand, BiomindResponse};
 use crate::interaction_router::{InteractionRouter, InteractionSource};
+use crate::rate_limiter::RateLimiter;
 use anyhow::Result;
 use log::{info, warn, error, debug};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Mutex};
 use tokio_tungstenite::accept_async;
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::interval;
 
@@ -23,11 +25,22 @@ pub struct WebSocketServer {
     actor: BiomindActor,
     event_rx: broadcast::Receiver<String>,
     port: u16,
+    rate_limiter: Arc<RateLimiter>,
 }
 
 impl WebSocketServer {
-    pub fn new(actor: BiomindActor, event_rx: broadcast::Receiver<String>, port: u16) -> Self {
-        WebSocketServer { actor, event_rx, port }
+    pub fn new(
+        actor: BiomindActor,
+        event_rx: broadcast::Receiver<String>,
+        port: u16,
+        rate_limiter: Arc<RateLimiter>,
+    ) -> Self {
+        WebSocketServer {
+            actor,
+            event_rx,
+            port,
+            rate_limiter,
+        }
     }
 
     pub async fn run(self) -> Result<()> {
@@ -78,10 +91,11 @@ impl WebSocketServer {
         loop {
             let (stream, peer_addr) = listener.accept().await?;
             let actor = self.actor.clone();
-            let mut event_rx = self.event_rx.resubscribe();
+            let event_rx = self.event_rx.resubscribe();
+            let rate_limiter = self.rate_limiter.clone();
 
             tokio::spawn(async move {
-                if let Err(e) = handle_connection(stream, peer_addr, actor, event_rx).await {
+                if let Err(e) = handle_connection(stream, peer_addr, actor, event_rx, rate_limiter).await {
                     warn!("WebSocket connection error from {}: {}", peer_addr, e);
                 }
             });
@@ -94,10 +108,12 @@ async fn handle_connection(
     peer_addr: SocketAddr,
     actor: BiomindActor,
     mut event_rx: broadcast::Receiver<String>,
+    rate_limiter: Arc<RateLimiter>,
 ) -> Result<()> {
     info!("WebSocket connection from {}", peer_addr);
     let ws_stream = accept_async(stream).await?;
-    let (mut ws_tx, mut ws_rx) = ws_stream.split();
+    let (ws_tx, mut ws_rx) = ws_stream.split();
+    let ws_tx = Arc::new(Mutex::new(ws_tx));
 
     // Send welcome
     let welcome = json!({
@@ -106,10 +122,14 @@ async fn handle_connection(
         "message": "BIOTEKENGINE WebSocket connected. Awaiting commands.",
         "timestamp": chrono::Utc::now().to_rfc3339()
     }).to_string();
-    ws_tx.send(tokio_tungstenite::tungstenite::Message::Text(welcome)).await?;
+    ws_tx
+        .lock()
+        .await
+        .send(tokio_tungstenite::tungstenite::Message::Text(welcome))
+        .await?;
 
     // Event broadcast loop
-    let actor_for_events = actor.clone();
+    let ws_tx_events = ws_tx.clone();
     let event_task = tokio::spawn(async move {
         loop {
             match event_rx.recv().await {
@@ -133,7 +153,13 @@ async fn handle_connection(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }).to_string()
                     };
-                    if ws_tx.send(tokio_tungstenite::tungstenite::Message::Text(msg)).await.is_err() {
+                    if ws_tx_events
+                        .lock()
+                        .await
+                        .send(tokio_tungstenite::tungstenite::Message::Text(msg))
+                        .await
+                        .is_err()
+                    {
                         break;
                     }
                 }
@@ -147,6 +173,17 @@ async fn handle_connection(
         match msg {
             Ok(tokio_tungstenite::tungstenite::Message::Text(text)) => {
                 debug!("WS received from {}: {}", peer_addr, text);
+
+                if let Err(exceeded) = rate_limiter.check(&peer_addr.to_string()).await {
+                    ws_tx
+                        .lock()
+                        .await
+                        .send(tokio_tungstenite::tungstenite::Message::Text(
+                            exceeded.ws_json(),
+                        ))
+                        .await?;
+                    continue;
+                }
 
                 match serde_json::from_str::<Value>(&text) {
                     Ok(cmd_json) => {

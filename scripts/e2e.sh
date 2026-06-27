@@ -36,8 +36,10 @@ source "$ROOT/scripts/smoke/future.sh"
 source "$ROOT/scripts/smoke/hardware.sh"
 # shellcheck source=scripts/smoke/live.sh
 source "$ROOT/scripts/smoke/live.sh"
+# shellcheck source=scripts/smoke/rate_limit.sh
+source "$ROOT/scripts/smoke/rate_limit.sh"
 
-log "BIOTEKENGINE E2E smoke (CP-31/32/PM-5/47)"
+log "BIOTEKENGINE E2E smoke (CP-31/32/PM-5/47/D4)"
 log "TMPDIR=$TMPDIR CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
 
 log "Release build"
@@ -85,6 +87,7 @@ if config_ready; then
     smoke_core
     smoke_probability
     smoke_hardware
+    smoke_rate_limit
     smoke_live
 else
     log "CP-31/32/PM-5 skipped — Integrator must fix config (see blocker above)"
