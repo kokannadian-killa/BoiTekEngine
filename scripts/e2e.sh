@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BIOTEKENGINE E2E smoke verification (CP-31 core + CP-32 live + CP-PM-5 probability)
+# BIOTEKENGINE E2E smoke verification (CP-31 core + CP-32 live + CP-PM-5 probability + CP-47 hardware)
 #
 # Lab-host workaround — keep build artifacts inside the repo tree:
 #   Some hosts mount /tmp noexec or run out of space; Cargo defaults break.
@@ -32,10 +32,12 @@ source "$ROOT/scripts/smoke/postbuild.sh"
 source "$ROOT/scripts/smoke/core.sh"
 # shellcheck source=scripts/smoke/future.sh
 source "$ROOT/scripts/smoke/future.sh"
+# shellcheck source=scripts/smoke/hardware.sh
+source "$ROOT/scripts/smoke/hardware.sh"
 # shellcheck source=scripts/smoke/live.sh
 source "$ROOT/scripts/smoke/live.sh"
 
-log "BIOTEKENGINE E2E smoke (CP-31/32/PM-5)"
+log "BIOTEKENGINE E2E smoke (CP-31/32/PM-5/47)"
 log "TMPDIR=$TMPDIR CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
 
 log "Release build"
@@ -82,6 +84,7 @@ if config_ready; then
     cleanup_stale_ports
     smoke_core
     smoke_probability
+    smoke_hardware
     smoke_live
 else
     log "CP-31/32/PM-5 skipped — Integrator must fix config (see blocker above)"

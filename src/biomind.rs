@@ -1501,6 +1501,50 @@ impl Biomind {
                 BiomindResponse::ToolGenerated(code)
             }
 
+            BiomindCommand::HardwareStatus => {
+                let text = self.hardware.format_status_cli().await;
+                BiomindResponse::Success(text)
+            }
+
+            BiomindCommand::HardwareProbe { platform, target, payload } => {
+                use crate::hardware_interface::HardwarePlatform;
+
+                let plat = match platform.to_lowercase().as_str() {
+                    "zebra" => HardwarePlatform::Zebra,
+                    "android" | "adb" => HardwarePlatform::Android,
+                    "ios" => HardwarePlatform::Ios,
+                    other => {
+                        return BiomindResponse::Error(format!(
+                            "Unknown platform '{other}' — use zebra, android, or ios"
+                        ));
+                    }
+                };
+
+                let result = match plat {
+                    HardwarePlatform::Zebra => self.hardware.probe_zebra(&target).await,
+                    HardwarePlatform::Android => {
+                        self.hardware
+                            .probe_android(&target, payload.as_deref().unwrap_or(""))
+                            .await
+                    }
+                    HardwarePlatform::Ios => self.hardware.probe_ios(&target).await,
+                };
+
+                let msg = format!(
+                    "[{}] success={} emulator={}\n{}\n{}",
+                    result.platform.label(),
+                    result.success,
+                    result.emulator,
+                    result.stdout,
+                    result.detail
+                );
+                if result.success {
+                    BiomindResponse::Success(msg)
+                } else {
+                    BiomindResponse::Error(msg)
+                }
+            }
+
             BiomindCommand::ExecuteTask { task } => {
                 let required_permission = if task.dry_run {
                     Permission::RunDryTest

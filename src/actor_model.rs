@@ -66,6 +66,8 @@ pub enum BiomindCommand {
     RequestHolo,
     ForgeTool { target: String, vector: String, output_format: String },
     ExecuteTask { task: SwarmTask },
+    HardwareStatus,
+    HardwareProbe { platform: String, target: String, payload: Option<String> },
     Shutdown,
 }
 

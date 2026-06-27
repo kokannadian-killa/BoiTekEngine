@@ -165,6 +165,15 @@ enum Commands {
     Backup,
     /// Execute a raw task
     Execute { task_type: String, target: String, payload: String },
+    /// Zebra/Android/iOS lab device status (CP-47)
+    HardwareStatus,
+    /// Probe a hardware platform (zebra|android|ios)
+    HardwareProbe {
+        platform: String,
+        target: String,
+        #[arg(long)]
+        payload: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -500,6 +509,22 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
         Commands::Backup => {
             println!("Backing up vault, taxonomy, and cortex...");
             let resp = actor.send(BiomindCommand::RunBackup).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::HardwareStatus => {
+            let resp = actor.send(BiomindCommand::HardwareStatus).await?;
+            println!("{}", format_response(resp));
+        }
+
+        Commands::HardwareProbe { platform, target, payload } => {
+            let resp = actor
+                .send(BiomindCommand::HardwareProbe {
+                    platform,
+                    target,
+                    payload,
+                })
+                .await?;
             println!("{}", format_response(resp));
         }
 

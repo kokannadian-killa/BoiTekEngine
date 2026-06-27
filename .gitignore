@@ -57,6 +57,12 @@ temp/
 *.tmp
 *.bak
 *.orig
+.tmp/
+
+# ==================== RUNTIME / LOCAL DATA (never commit) ====================
+.biotekengine/
+data/
+target/
 
 # ==================== LARGE / BINARY FILES ====================
 *.bin
