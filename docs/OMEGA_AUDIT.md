@@ -3,9 +3,9 @@
 Sign-off table for the 30 requirements in [`still need/OmegaStillNeeds.txt`](../../still%20need/OmegaStillNeeds.txt).
 Re-assessed at **CP-30** after CP-11→CP-28 integration pass (2026-06-26).
 
-**Summary:** 21 PASS · 7 DEFERRED · 2 N/A
+**Summary:** 24 PASS · 4 DEFERRED · 2 N/A (CP-47 re-sign closes Omega #18–19 at stub/emulator level; CP-D4 closes #14 at WS token-bucket level; CP-30 baseline was 21 PASS · 7 DEFERRED · 2 N/A)
 
-Deferred items align with roadmap backlog **CP-D1→CP-D5** (document only — do not block CP-55).
+Deferred items align with roadmap backlog **CP-D1→CP-D5** (CP-D4 **DONE**; CP-D5 N/A — do not block CP-55).
 
 | ID | Requirement | PASS | DEFERRED | N/A | Evidence |
 |----|-------------|:----:|:--------:|:---:|----------|
@@ -21,13 +21,13 @@ Deferred items align with roadmap backlog **CP-D1→CP-D5** (document only — d
 | 10 | No backup strategy for the vault/taxonomy | ✓ | | | `src/backup_engine.rs`, `backup` CLI, `deploy/k8s/08-cronjob-backup.yaml`; cron runtime proof → **CP-36** |
 | 11 | No encryption at rest for the vault | ✓ | | | `src/crypt_engine.rs` + `src/vault_memory.rs` AES pipeline (CP-2.75) |
 | 12 | No RBAC (Role-Based Access Control) | ✓ | | | `src/rbac.rs` gates Approve/Execute (CP-11); single-operator roles |
-| 13 | No multi-tenancy support | | | ✓ | Monolithic single-organism design; not a SaaS target (**CP-D4**) |
-| 14 | No API rate limiting | | ✓ | | Alert dedup in `src/alerting.rs` only; no WS/API throttle (**CP-D4** → **CP-45+** hardening) |
+| 13 | No multi-tenancy support | | | ✓ | Monolithic single-organism design; not a SaaS target (N/A by design) |
+| 14 | No API rate limiting | ✓ | | | **CP-D4:** `src/rate_limiter.rs` per-peer token bucket (`BIOTEKENGINE_WS_RATE_LIMIT_PER_SEC`, `BIOTEKENGINE_WS_RATE_BURST`); WS throttle in `websocket_server.rs` before dispatch; JSON `{ "status": "error", "message": "rate limited", "retry_after_ms": N }`; `cargo test rate_limit`; e2e `smoke_rate_limit`; tag `checkpoint-cp-d4-rate-limit` |
 | 15 | No input sanitization on the WebSocket commands | ✓ | | | `src/sanitize.rs` on biomind ingress + WS dispatch (CP-11) |
 | 16 | No health check endpoint | ✓ | | | `health` CLI, `src/health_monitor.rs`, WS `metrics` / `state` events |
 | 17 | No metrics export (Prometheus/Grafana) | ✓ | | | `src/metrics_exporter.rs` on `:9090`; Grafana datasource in `deploy/docker/` |
-| 18 | No actual hardware communication drivers for Zebra | | ✓ | | `src/hardware_interface.rs` config stub only → **CP-47** |
-| 19 | No Android/iOS testing framework integration | | ✓ | | Not implemented; lab templates dry-run only → **CP-47** |
+| 18 | No actual hardware communication drivers for Zebra | ✓ | | | **CP-47:** `src/hardware_interface.rs` Zebra ADB probe + `probe_zebra`; `BIOTEKENGINE_HARDWARE_EMULATOR=1` dry-run; CLI `hardware-probe zebra`; unit tests in `hardware_interface` mod tests |
+| 19 | No Android/iOS testing framework integration | ✓ | | | **CP-47:** same module — Android ADB (`probe_android`) + iOS simctl/ideviceinfo (`probe_ios`); emulator stubs for CI; `hardware-status` / biomind `HardwareProbe` dispatch |
 | 20 | No actual patch deployment mechanism | | ✓ | | `src/patch_engine.rs` generates SSH/Ansible playbooks on disk; no remote deploy proof (**CP-D2** → **CP-54**) |
 | 21 | No rollback verification | ✓ | | | `rollback_commands` + verification strings in `src/patch_engine.rs` |
 | 22 | No diff/patch file generation | ✓ | | | `patch-gen` CLI; `Patch.diff` field populated in `patch_engine.rs` |
@@ -49,7 +49,7 @@ Deferred items align with roadmap backlog **CP-D1→CP-D5** (document only — d
 | **CP-D1** | 23 | Jira/ServiceNow live ticket integration | Optional post-CP-55 |
 | **CP-D2** | 20 | SSH/Ansible remote patch deploy proof | CP-54 (BusinessForge) |
 | **CP-D3** | 24 | Email/SMS alerting provider wiring | Optional post-CP-55 |
-| **CP-D4** | 13–14 | Multi-tenancy (N/A) + API rate limiting | CP-45+ hardening |
+| **CP-D4** | 14 (#13 N/A) | API rate limiting | **DONE** — tag `checkpoint-cp-d4-rate-limit` |
 | **CP-D5** | 30 | Real quantum hardware | N/A — by design |
 
 ---

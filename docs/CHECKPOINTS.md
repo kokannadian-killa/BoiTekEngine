@@ -1,6 +1,6 @@
 # BIOTEKENGINE Integration Checkpoints
 
-Build verified: `cargo build` succeeded at CP-55 baseline; tag `checkpoint-cp55-full-vision-complete`. **Phase PM COMPLETE** — CP-PM-1→5 **DONE**; tags `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete` applied. Reference: `docs/PROBABILITY_MINING.md`.
+Build verified: `cargo build` succeeded at CP-55 baseline; tag `checkpoint-cp55-full-vision-complete`. **Phase PM COMPLETE** — CP-PM-1→5 **DONE**; tags `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete` applied. **Phase D COMPLETE** — CP-47 hardware stub + CP-D4 WS rate limiting **DONE**; tags `cp47-hardware-stub`, `checkpoint-cp-d4-rate-limit`. Reference: `docs/PROBABILITY_MINING.md`.
 
 Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 
@@ -22,7 +22,7 @@ Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 | CP-4a | Ecosystem Wire | DONE | `interaction_router`, `toolset_registry`, `gui_layout_registry`, `lab_forge`; GUI static `:8080` + WS `:8765` |
 | CP-4b | Business / POS | DONE | `pos_audit.rs`, `report_generator` auto on swarm/dry-all/POS; `patch_engine`, `client_prospector` |
 | CP-5 | Omega Gaps | DONE | 30/30 signed in `docs/OMEGA_AUDIT.md` (CP-30); 21 PASS · 7 DEFERRED · 2 N/A; deferrals CP-D1→D5 documented |
-| CP-6 | Transcendence | ON-DISK | `akashic_ledger`, `noospheric_cortex`, `chrysalis_protocol`, `symbiogenesis`, `aesthetic_void`, `probability_mining`, `mythogenesis_engine`, `liminal_interface` present in `src/`; wire after archive compile fixes |
+| CP-6 | Transcendence | DONE | CP-19→CP-26 graft + wire complete; tag `checkpoint-cp26-transcendence-wire` |
 | CP-LAB | Lab Forge | DONE | 8 seed templates; `init` spawns labs; `lab build/list`; `dry-all` runs active labs |
 | CP-MT | Multitask Protocol | DONE | Sequential single-writer on `main.rs`/`biomind.rs`; subagents used for module creation |
 | CP-11 | Hotspot Wiring | DONE | `cargo build` passes; `main.rs` wires `rbac`/`sanitize`, `biomind.rs` gates Approve/Execute and sanitizes ingress, `websocket_server.rs` sanitizes before dispatch |
@@ -61,7 +61,7 @@ Backup: `../biotekengine_unified_BACKUP_pre_integration_20260626.tar.gz`
 | CP-44 | GUI Complete | DONE | No `simulate()` paths; GUI checks in e2e CP-32 |
 | CP-45 | local_ai Depth | DONE | `health_check_with_retry`, `pull_model` graceful fallback |
 | CP-46 | Hypergraph Sled | DONE | sled persist/load in `hypergraph_cortex.rs`; restart proof via data dir |
-| CP-47 | Hardware Stub | DONE | Zebra/Android/iOS stub API + `BIOTEKENGINE_HARDWARE_EMULATOR` hook |
+| CP-47 | Hardware Stub | DONE | `src/hardware_interface.rs` Zebra/Android/iOS probe paths + emulator; `hardware-status`/`hardware-probe` CLI + biomind `HardwareProbe`; e2e `smoke_hardware`; tag `cp47-hardware-stub` (Integrator commit). Archive `Repairs_p1_and_2.txt` still lists “No hardware drivers” — **stale** (vision chat, not spec) |
 | CP-48 | Akashic Wire | DONE | `vault_commit` → `inscribe`; `causal_trace` CLI in biomind |
 | CP-49 | Noosphere Wire | DONE | `noosphere-ingest` CLI; ingest in nightly learn loop |
 | CP-50 | Transcendence Proof | DONE | chrysalis/symbiosis/aesthetic/probability/mythogenesis biomind handlers |
@@ -139,6 +139,7 @@ cp44-gui-complete
 cp45-local-ai
 cp46-hypergraph-sled
 cp47-hardware-stub
+checkpoint-cp-d4-rate-limit
 cp48-akashic-wire
 cp49-noosphere
 cp50-transcendence-depth
@@ -158,13 +159,13 @@ checkpoint-cp-pm5-probability-complete
 
 ## Deferred items (CP-D* — do not block CP-55)
 
-| ID | Omega # | Item | Tracked in |
-|----|---------|------|------------|
-| CP-D1 | 23 | Jira/ServiceNow live ticket integration | `docs/OMEGA_AUDIT.md` #23 |
-| CP-D2 | 20 | SSH/Ansible remote patch deploy proof | `docs/OMEGA_AUDIT.md` #20 |
-| CP-D3 | 24 | Email/SMS alerting provider wiring | `docs/OMEGA_AUDIT.md` #24 |
-| CP-D4 | 13–14 | Multi-tenancy (N/A) + API rate limiting | `docs/OMEGA_AUDIT.md` #13–14 |
-| CP-D5 | 30 | Real quantum hardware | `docs/OMEGA_AUDIT.md` #30 (N/A) |
+| ID | Omega # | Item | Status / evidence |
+|----|---------|------|-------------------|
+| CP-D1 | 23 | Jira/ServiceNow live ticket integration | OPEN — `docs/OMEGA_AUDIT.md` #23 |
+| CP-D2 | 20 | SSH/Ansible remote patch deploy proof | OPEN — `docs/OMEGA_AUDIT.md` #20 |
+| CP-D3 | 24 | Email/SMS alerting provider wiring | OPEN — `docs/OMEGA_AUDIT.md` #24 |
+| CP-D4 | 14 (#13 N/A) | API rate limiting (multi-tenancy N/A by design) | **DONE** — `src/rate_limiter.rs` per-peer token bucket + WS throttle in `websocket_server.rs`; e2e `smoke_rate_limit`; tag `checkpoint-cp-d4-rate-limit`. Archive `Repairs_p1_and_2.txt` / `ProjectCreationReorientationOmega.txt` still list “No API rate limiting” — **stale** |
+| CP-D5 | 30 | Real quantum hardware | N/A — `docs/OMEGA_AUDIT.md` #30 (by design) |
 
 ---
 
@@ -186,9 +187,18 @@ Config must match `docs/e2e-config.example.toml` before CLI commands succeed.
 
 ---
 
+## Phase D — COMPLETE (CP-47 + CP-D4)
+
+| CP | Scope | Verify |
+|----|-------|--------|
+| **CP-47** | Hardware stub | `BIOTEKENGINE_HARDWARE_EMULATOR=1` → `hardware-status` / `hardware-probe zebra`; e2e `smoke_hardware`; tag `cp47-hardware-stub` |
+| **CP-D4** | WS rate limiting | `cargo test rate_limit`; e2e `smoke_rate_limit`; tag `checkpoint-cp-d4-rate-limit` |
+
+---
+
 ## Phase PM — COMPLETE (CP-PM-1 → CP-PM-5)
 
-CP-29→CP-55 and CP-PM-1→5 complete. Tags `checkpoint-cp55-full-vision-complete` and `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete` applied. Wave schedule archived in `docs/BUILD_ROLES.md`. Deferred backlog: CP-D1→D5 in `docs/OMEGA_AUDIT.md`.
+CP-29→CP-55 and CP-PM-1→5 complete. Tags `checkpoint-cp55-full-vision-complete` and `checkpoint-cp-pm1-factual-core` … `checkpoint-cp-pm5-probability-complete` applied. **Phase D:** CP-47 + CP-D4 complete — tags `cp47-hardware-stub`, `checkpoint-cp-d4-rate-limit`. Wave schedule archived in `docs/BUILD_ROLES.md`. Remaining deferred backlog: CP-D1, CP-D2, CP-D3 in `docs/OMEGA_AUDIT.md` (CP-D4 **DONE**, CP-D5 N/A).
 
 ### Phase PM — Probability mining (reference)
 

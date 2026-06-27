@@ -21,7 +21,7 @@ Expanded roster for CP-29→CP-55 full-vision roadmap. Each role owns exclusive 
 | **Tester** | `scripts/e2e.sh`, `scripts/smoke/*`, optional `tests/` | Hotspots, module bodies |
 | **OmegaAuditor** | `docs/OMEGA_AUDIT.md`, Omega rows in `CHECKPOINTS.md` | `src/` |
 | **RuntimeVerifier** | Shell-only: run build/e2e/curl; report PASS/FAIL | No file writes except test logs |
-| **ModuleSurgeon** | **One** assigned file per agent: `local_ai.rs`, `hardware_interface.rs`, `hypergraph_cortex.rs`, `autonomous_learner.rs`, `patch_engine.rs` | Hotspots, other modules |
+| **ModuleSurgeon** | **One** assigned file per agent: `local_ai.rs`, `hardware_interface.rs`, `rate_limiter.rs`, `hypergraph_cortex.rs`, `autonomous_learner.rs`, `patch_engine.rs` | Hotspots, other modules |
 | **BusinessForge** | `pos_audit.rs`, `client_prospector.rs`, `patch_engine.rs` (coordinate with ModuleSurgeon) | Hotspots |
 | **Scout** | Read-only inventory → `docs/MODULE_MANIFEST.md` | Everything write |
 | **ProbabilityArchitect** | `probability_mining.rs`, `probability_store.rs` | Hotspots, `predictive_engine.rs` body, `client_prospector.rs`, `gui/`, `report_generator.rs`, `docs/` |
@@ -74,6 +74,7 @@ Expanded roster for CP-29→CP-55 full-vision roadmap. Each role owns exclusive 
 | **PM-3** | PM-2 | Integrator + BusinessForge (optional) | Seed approval + scheduler |
 | **PM-4** | PM-3 | GUIPolisher + Integrator (WS) | PROBABILITY tab |
 | **PM-5** | PM-4 | ReportBuilder + Tester | Probability Outlook + e2e smoke |
+| **D1** | After PM-5 | ModuleSurgeon, Tester, DocPolisher, OmegaAuditor | Integrator commit + tag (CP-47, then CP-D4) |
 
 ```mermaid
 flowchart LR
@@ -168,5 +169,35 @@ flowchart LR
 | **H** Holo + learning | CP-51→52 | Integrator, LabBuilder |
 | **B** Business tier | CP-53→55 | ReportBuilder, BusinessForge, Integrator, Tester, DocPolisher |
 | **PM** Probability mining | CP-PM-1→5 | ProbabilityArchitect, Integrator, GUIPolisher, ReportBuilder, Tester, DocPolisher |
+| **D** Deferred close-out | CP-47, CP-D4 | ModuleSurgeon, Integrator, Tester, KingdomBuilder, DocPolisher, OmegaAuditor |
 
 **Phase PM status:** **COMPLETE** — all five `checkpoint-cp-pm*` tags applied; CP-PM-1→5 **DONE** in `docs/CHECKPOINTS.md`.
+
+---
+
+## Phase D — CP-47 + CP-D4 (COMPLETE)
+
+Wave **D1** closed deferred Omega #14 (API rate limiting) and re-signed #18–19 (hardware stub) at emulator/stub level.
+
+| Role | Agent | Owns (write) | CP | Status |
+|------|-------|--------------|-----|--------|
+| **ModuleSurgeon** | (delivered) | `hardware_interface.rs`, `rate_limiter.rs` | CP-47 stub + CP-D4 token bucket | **DONE** |
+| **Integrator** | (delivered) | Hotspots (`biomind.rs`, `main.rs`, `actor_model.rs`, `websocket_server.rs`), git commits/tags | CP-47 + CP-D4 wire | **DONE** — tags `cp47-hardware-stub`, `checkpoint-cp-d4-rate-limit` |
+| **Tester** | (delivered) | `scripts/smoke/hardware.sh`, `scripts/smoke/rate_limit.sh`, `scripts/e2e.sh` | CP-47 + CP-D4 smoke | **DONE** |
+| **KingdomBuilder** | (delivered) | `.github/workflows/ci.yml` | CP-47 CI (`RUST_TEST_THREADS: 1`, `BIOTEKENGINE_HARDWARE_EMULATOR=1`) | **DONE** |
+| **DocPolisher** | (delivered) | `docs/CHECKPOINTS.md`, `docs/OMEGA_AUDIT.md`, `docs/BUILD_ROLES.md` | Phase D evidence | **DONE** |
+| **OmegaAuditor** | (delivered) | `docs/OMEGA_AUDIT.md` #14, #18–19 | CP-D4 + CP-47 sign-off | **DONE** |
+
+### Wave D1 (CP-47 → CP-D4 — DONE)
+
+```
+ModuleSurgeon  ──► hardware_interface.rs (Zebra/Android/iOS emulator probes) ✓
+               ──► rate_limiter.rs (per-peer token bucket + unit tests) ✓
+Integrator     ──► HardwareStatus/HardwareProbe CLI + biomind dispatch ✓
+               ──► RateLimiter wired in websocket_server.rs ✓
+               ──► tags cp47-hardware-stub, checkpoint-cp-d4-rate-limit ✓
+Tester         ──► smoke_hardware + smoke_rate_limit in e2e ✓
+DocPolisher    ──► CHECKPOINTS CP-47/CP-D4 + OMEGA #14 PASS ✓
+```
+
+**Phase D status:** **COMPLETE** — CP-47 and CP-D4 **DONE** in `docs/CHECKPOINTS.md`; Omega #14 **PASS**; remaining deferred backlog: CP-D1, CP-D2, CP-D3 (CP-D5 N/A).
