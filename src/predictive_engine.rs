@@ -2,17 +2,17 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use crate::hypergraph_cortex::{HypergraphCortex, CortexNode, Finding, Severity, Prediction};
+use crate::actor_model::AetherEvent;
+use crate::hypergraph_cortex::{CortexNode, Finding, HypergraphCortex, Prediction, Severity};
 use crate::knowledge_taxonomy::KnowledgeTaxonomy;
 use crate::local_ai::LocalAI;
-use crate::actor_model::AetherEvent;
 use anyhow::Result;
-use chrono::{DateTime, Utc, Duration};
-use log::{info, warn, debug};
-use serde::{Serialize, Deserialize};
+use chrono::{DateTime, Duration, Utc};
+use log::{debug, info, warn};
+use rand::{thread_rng, Rng};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
-use rand::{thread_rng, Rng};
 
 /// THE PREDICTIVE ENGINE is the organism's ability to see the future.
 /// It doesn't guess. It calculates probability distributions across
@@ -119,15 +119,23 @@ impl PredictiveEngine {
     // ═══════════════════════════════════════════════════════════════
 
     /// Predict the next vulnerability for a technology stack
-    pub async fn predict_vulnerability(&mut self, stack: &str, cortex: &HypergraphCortex) -> PredictionResult {
-        info!("PREDICTIVE: Analyzing vulnerability trajectory for '{}'", stack);
+    pub async fn predict_vulnerability(
+        &mut self,
+        stack: &str,
+        cortex: &HypergraphCortex,
+    ) -> PredictionResult {
+        info!(
+            "PREDICTIVE: Analyzing vulnerability trajectory for '{}'",
+            stack
+        );
 
         let mut evidence = Vec::new();
         let mut distribution = Vec::new();
 
         // Extract historical patterns from hypergraph
         let findings = cortex.get_all_findings();
-        let stack_findings: Vec<_> = findings.iter()
+        let stack_findings: Vec<_> = findings
+            .iter()
             .filter(|f| f.target.contains(stack) || f.description.contains(stack))
             .collect();
 
@@ -205,13 +213,25 @@ impl PredictiveEngine {
         };
 
         self.prediction_history.push(result.clone());
-        info!("PREDICTIVE: Generated vulnerability prediction for {} | confidence: {:.2}%", stack, confidence * 100.0);
+        info!(
+            "PREDICTIVE: Generated vulnerability prediction for {} | confidence: {:.2}%",
+            stack,
+            confidence * 100.0
+        );
         result
     }
 
     /// Predict market/security trend direction
-    pub async fn predict_trend(&mut self, indicator: &str, historical_data: &[(DateTime<Utc>, f64)]) -> PredictionResult {
-        info!("PREDICTIVE: Analyzing trend for '{}' across {} data points", indicator, historical_data.len());
+    pub async fn predict_trend(
+        &mut self,
+        indicator: &str,
+        historical_data: &[(DateTime<Utc>, f64)],
+    ) -> PredictionResult {
+        info!(
+            "PREDICTIVE: Analyzing trend for '{}' across {} data points",
+            indicator,
+            historical_data.len()
+        );
 
         let signals = self.extract_trend_signals(indicator, historical_data);
 
@@ -221,9 +241,10 @@ impl PredictiveEngine {
         let volatility = self.calculate_volatility(historical_data);
         let support_resistance = self.find_support_resistance(historical_data);
 
-        let trend_strength = (momentum.abs() * 0.4 + seasonality.strength * 0.3 + (1.0 - volatility) * 0.3)
-            .min(0.95)
-            .max(0.1);
+        let trend_strength =
+            (momentum.abs() * 0.4 + seasonality.strength * 0.3 + (1.0 - volatility) * 0.3)
+                .min(0.95)
+                .max(0.1);
 
         let direction = if momentum > 0.1 {
             TrendDirection::Increasing
@@ -250,8 +271,11 @@ impl PredictiveEngine {
                 TrendDirection::Dying => "DECLINE in relevance",
             },
             self.predict_timeframe(trend_strength),
-            momentum, seasonality.strength, volatility,
-            support_resistance.0, support_resistance.1
+            momentum,
+            seasonality.strength,
+            volatility,
+            support_resistance.0,
+            support_resistance.1
         );
 
         let mut distribution = Vec::new();
@@ -281,9 +305,24 @@ impl PredictiveEngine {
             probability_distribution: distribution,
             timeframe: self.predict_timeframe_enum(trend_strength),
             supporting_evidence: vec![
-                Evidence { source: "momentum_analysis".to_string(), weight: 0.4, description: format!("Momentum: {:.3}", momentum), timestamp: Utc::now() },
-                Evidence { source: "seasonality_detection".to_string(), weight: 0.3, description: format!("Seasonality: {:?}", seasonality), timestamp: Utc::now() },
-                Evidence { source: "volatility_calculation".to_string(), weight: 0.3, description: format!("Volatility: {:.2}", volatility), timestamp: Utc::now() },
+                Evidence {
+                    source: "momentum_analysis".to_string(),
+                    weight: 0.4,
+                    description: format!("Momentum: {:.3}", momentum),
+                    timestamp: Utc::now(),
+                },
+                Evidence {
+                    source: "seasonality_detection".to_string(),
+                    weight: 0.3,
+                    description: format!("Seasonality: {:?}", seasonality),
+                    timestamp: Utc::now(),
+                },
+                Evidence {
+                    source: "volatility_calculation".to_string(),
+                    weight: 0.3,
+                    description: format!("Volatility: {:.2}", volatility),
+                    timestamp: Utc::now(),
+                },
             ],
             contrarian_indicators: vec!["External shocks unpredictable".to_string()],
             historical_accuracy: self.get_domain_accuracy("trend"),
@@ -293,11 +332,16 @@ impl PredictiveEngine {
     }
 
     /// Predict technology adoption curve
-    pub async fn predict_adoption(&mut self, technology: &str, adoption_data: &[(DateTime<Utc>, f64)]) -> PredictionResult {
+    pub async fn predict_adoption(
+        &mut self,
+        technology: &str,
+        adoption_data: &[(DateTime<Utc>, f64)],
+    ) -> PredictionResult {
         info!("PREDICTIVE: Modeling adoption curve for '{}'", technology);
 
         // S-curve (logistic) model fitting
-        let (current_adoption, growth_rate, saturation_point) = self.fit_logistic_curve(adoption_data);
+        let (current_adoption, growth_rate, saturation_point) =
+            self.fit_logistic_curve(adoption_data);
 
         let time_to_saturation = if growth_rate > 0.0 {
             ((saturation_point / current_adoption).ln() / growth_rate).abs() as u32
@@ -333,8 +377,18 @@ impl PredictiveEngine {
             ],
             timeframe: TimeFrame::Months(time_to_saturation),
             supporting_evidence: vec![
-                Evidence { source: "logistic_curve_fit".to_string(), weight: 0.6, description: format!("R² fit: {:.3}", confidence), timestamp: Utc::now() },
-                Evidence { source: "market_velocity".to_string(), weight: 0.4, description: format!("Growth rate: {:.3}", growth_rate), timestamp: Utc::now() },
+                Evidence {
+                    source: "logistic_curve_fit".to_string(),
+                    weight: 0.6,
+                    description: format!("R² fit: {:.3}", confidence),
+                    timestamp: Utc::now(),
+                },
+                Evidence {
+                    source: "market_velocity".to_string(),
+                    weight: 0.4,
+                    description: format!("Growth rate: {:.3}", growth_rate),
+                    timestamp: Utc::now(),
+                },
             ],
             contrarian_indicators: vec!["Competing technology may disrupt".to_string()],
             historical_accuracy: self.get_domain_accuracy("adoption"),
@@ -344,16 +398,21 @@ impl PredictiveEngine {
     }
 
     /// Predict social media / cultural trend
-    pub async fn predict_social_trend(&mut self, topic: &str, sentiment_data: &[(DateTime<Utc>, f64)]) -> PredictionResult {
+    pub async fn predict_social_trend(
+        &mut self,
+        topic: &str,
+        sentiment_data: &[(DateTime<Utc>, f64)],
+    ) -> PredictionResult {
         info!("PREDICTIVE: Analyzing social trajectory for '{}'", topic);
 
         let sentiment_velocity = self.calculate_sentiment_velocity(sentiment_data);
         let virality_score = self.calculate_virality_potential(sentiment_data);
         let decay_rate = self.calculate_attention_decay(sentiment_data);
 
-        let confidence = (virality_score * 0.5 + sentiment_velocity.abs() * 0.3 + (1.0 - decay_rate) * 0.2)
-            .min(0.95)
-            .max(0.1);
+        let confidence =
+            (virality_score * 0.5 + sentiment_velocity.abs() * 0.3 + (1.0 - decay_rate) * 0.2)
+                .min(0.95)
+                .max(0.1);
 
         let prediction_text = format!(
             "SOCIAL FORECAST: '{}' will {}. \
@@ -361,11 +420,17 @@ impl PredictiveEngine {
             Attention half-life: {:.1} days | \
             Peak expected in: {} days",
             topic,
-            if virality_score > 0.7 { "GO VIRAL" } 
-            else if sentiment_velocity > 0.2 { "GAIN SIGNIFICANT TRACTION" }
-            else if decay_rate > 0.7 { "FADE FROM PUBLIC ATTENTION" }
-            else { "MAINTAIN STEADY PRESENCE" },
-            virality_score, sentiment_velocity, 
+            if virality_score > 0.7 {
+                "GO VIRAL"
+            } else if sentiment_velocity > 0.2 {
+                "GAIN SIGNIFICANT TRACTION"
+            } else if decay_rate > 0.7 {
+                "FADE FROM PUBLIC ATTENTION"
+            } else {
+                "MAINTAIN STEADY PRESENCE"
+            },
+            virality_score,
+            sentiment_velocity,
             1.0 / (decay_rate + 0.01),
             (1.0 / (virality_score + 0.01)) as u32
         );
@@ -384,9 +449,24 @@ impl PredictiveEngine {
             ],
             timeframe: TimeFrame::Days((1.0 / (virality_score + 0.01)) as u32),
             supporting_evidence: vec![
-                Evidence { source: "sentiment_velocity".to_string(), weight: 0.4, description: format!("{:.3}/day", sentiment_velocity), timestamp: Utc::now() },
-                Evidence { source: "virality_model".to_string(), weight: 0.4, description: format!("Score: {:.2}", virality_score), timestamp: Utc::now() },
-                Evidence { source: "attention_decay".to_string(), weight: 0.2, description: format!("Rate: {:.2}", decay_rate), timestamp: Utc::now() },
+                Evidence {
+                    source: "sentiment_velocity".to_string(),
+                    weight: 0.4,
+                    description: format!("{:.3}/day", sentiment_velocity),
+                    timestamp: Utc::now(),
+                },
+                Evidence {
+                    source: "virality_model".to_string(),
+                    weight: 0.4,
+                    description: format!("Score: {:.2}", virality_score),
+                    timestamp: Utc::now(),
+                },
+                Evidence {
+                    source: "attention_decay".to_string(),
+                    weight: 0.2,
+                    description: format!("Rate: {:.2}", decay_rate),
+                    timestamp: Utc::now(),
+                },
             ],
             contrarian_indicators: vec!["Black swan events unpredictable".to_string()],
             historical_accuracy: self.get_domain_accuracy("social"),
@@ -396,14 +476,22 @@ impl PredictiveEngine {
     }
 
     /// Predict exploit availability timeline
-    pub async fn predict_exploit_timeline(&mut self, cve_id: &str, cortex: &HypergraphCortex) -> PredictionResult {
+    pub async fn predict_exploit_timeline(
+        &mut self,
+        cve_id: &str,
+        cortex: &HypergraphCortex,
+    ) -> PredictionResult {
         info!("PREDICTIVE: Modeling exploit availability for {}", cve_id);
 
         // Analyze similar CVEs in hypergraph
         let similar = self.find_similar_cves(cve_id, cortex);
 
         let avg_time_to_exploit = if !similar.is_empty() {
-            similar.iter().map(|s| s.days_to_exploit as f64).sum::<f64>() / similar.len() as f64
+            similar
+                .iter()
+                .map(|s| s.days_to_exploit as f64)
+                .sum::<f64>()
+                / similar.len() as f64
         } else {
             14.0 // default: 2 weeks
         };
@@ -434,12 +522,18 @@ impl PredictiveEngine {
                 ("no_exploit".to_string(), (1.0 - confidence) * 0.4),
             ],
             timeframe: TimeFrame::Days(avg_time_to_exploit as u32),
-            supporting_evidence: similar.iter().map(|s| Evidence {
-                source: "historical_cve_analysis".to_string(),
-                weight: 0.5,
-                description: format!("Similar CVE {}: {} days to exploit", s.cve_id, s.days_to_exploit),
-                timestamp: Utc::now(),
-            }).collect(),
+            supporting_evidence: similar
+                .iter()
+                .map(|s| Evidence {
+                    source: "historical_cve_analysis".to_string(),
+                    weight: 0.5,
+                    description: format!(
+                        "Similar CVE {}: {} days to exploit",
+                        s.cve_id, s.days_to_exploit
+                    ),
+                    timestamp: Utc::now(),
+                })
+                .collect(),
             contrarian_indicators: vec!["Vendor may release patch first".to_string()],
             historical_accuracy: self.get_domain_accuracy("exploit"),
             created_at: Utc::now(),
@@ -448,7 +542,12 @@ impl PredictiveEngine {
     }
 
     /// The ULTIMATE prediction — synthesizes ALL domains for a given target
-    pub async fn predict_anything(&mut self, target: &str, cortex: &HypergraphCortex, taxonomy: &KnowledgeTaxonomy) -> Vec<PredictionResult> {
+    pub async fn predict_anything(
+        &mut self,
+        target: &str,
+        cortex: &HypergraphCortex,
+        taxonomy: &KnowledgeTaxonomy,
+    ) -> Vec<PredictionResult> {
         info!("PREDICTIVE: ULTIMATE PREDICTION MODE for '{}'", target);
 
         let mut results = Vec::new();
@@ -484,7 +583,13 @@ impl PredictiveEngine {
                     .collect::<Vec<_>>().join("\n")
             );
 
-            match ai.query("What is the most likely outcome combining all these signals?", &context).await {
+            match ai
+                .query(
+                    "What is the most likely outcome combining all these signals?",
+                    &context,
+                )
+                .await
+            {
                 Ok(synthesis) => {
                     results.push(PredictionResult {
                         id: format!("pred-synth-{}", Uuid::new_v4()),
@@ -510,7 +615,11 @@ impl PredictiveEngine {
             }
         }
 
-        info!("PREDICTIVE: Generated {} predictions for '{}'", results.len(), target);
+        info!(
+            "PREDICTIVE: Generated {} predictions for '{}'",
+            results.len(),
+            target
+        );
         results
     }
 
@@ -519,52 +628,81 @@ impl PredictiveEngine {
     // ═══════════════════════════════════════════════════════════════
 
     fn calculate_temporal_density(&self, stack: &str, findings: &[&Finding]) -> f64 {
-        if findings.is_empty() { return 0.0; }
+        if findings.is_empty() {
+            return 0.0;
+        }
 
         let now = Utc::now();
-        let months_span = findings.iter()
+        let months_span = findings
+            .iter()
             .map(|f| (now - f.discovered_at).num_days() as f64 / 30.0)
             .fold(0.0f64, |max, days| days.max(max));
 
-        if months_span < 0.1 { return findings.len() as f64; }
+        if months_span < 0.1 {
+            return findings.len() as f64;
+        }
         findings.len() as f64 / months_span
     }
 
     fn parse_stack_components(&self, stack: &str) -> Vec<String> {
-        stack.split(&[' ', '+', '/', '-', '_', '.'][..])
+        stack
+            .split(&[' ', '+', '/', '-', '_', '.'][..])
             .filter(|s| !s.is_empty() && s.len() > 2)
             .map(|s| s.to_lowercase())
             .collect()
     }
 
     fn calculate_component_risk(&self, components: &[String]) -> f64 {
-        let high_risk = ["apache", "nginx", "openssl", "java", "php", "wordpress", "drupal", "jenkins"];
+        let high_risk = [
+            "apache",
+            "nginx",
+            "openssl",
+            "java",
+            "php",
+            "wordpress",
+            "drupal",
+            "jenkins",
+        ];
         let medium_risk = ["mysql", "postgres", "redis", "docker", "kubernetes"];
 
         let mut risk: f64 = 0.5;
         for comp in components {
-            if high_risk.contains(&comp.as_str()) { risk += 0.15; }
-            if medium_risk.contains(&comp.as_str()) { risk += 0.08; }
+            if high_risk.contains(&comp.as_str()) {
+                risk += 0.15;
+            }
+            if medium_risk.contains(&comp.as_str()) {
+                risk += 0.08;
+            }
         }
         risk.min(0.95)
     }
 
     fn calculate_recency_factor(&self, findings: &[&Finding]) -> f64 {
-        if findings.is_empty() { return 0.0; }
+        if findings.is_empty() {
+            return 0.0;
+        }
         let now = Utc::now();
-        let avg_age_days = findings.iter()
+        let avg_age_days = findings
+            .iter()
             .map(|f| (now - f.discovered_at).num_days() as f64)
-            .sum::<f64>() / findings.len() as f64;
+            .sum::<f64>()
+            / findings.len() as f64;
 
         (1.0 / (1.0 + avg_age_days / 30.0)).min(1.0)
     }
 
     fn predict_vulnerability_type(&self, components: &[String]) -> String {
-        if components.iter().any(|c| c.contains("web") || c.contains("http")) {
+        if components
+            .iter()
+            .any(|c| c.contains("web") || c.contains("http"))
+        {
             "web application (XSS, SQLi, SSRF)".to_string()
         } else if components.iter().any(|c| c.contains("api")) {
             "API (IDOR, BOLA, broken auth)".to_string()
-        } else if components.iter().any(|c| c.contains("mobile") || c.contains("android") || c.contains("ios")) {
+        } else if components
+            .iter()
+            .any(|c| c.contains("mobile") || c.contains("android") || c.contains("ios"))
+        {
             "mobile (insecure storage, MITM)".to_string()
         } else {
             "network/service (RCE, buffer overflow)".to_string()
@@ -572,9 +710,15 @@ impl PredictiveEngine {
     }
 
     fn predict_attack_vector(&self, components: &[String]) -> String {
-        if components.iter().any(|c| c.contains("cloud") || c.contains("aws")) {
+        if components
+            .iter()
+            .any(|c| c.contains("cloud") || c.contains("aws"))
+        {
             "cloud misconfiguration → data exfiltration".to_string()
-        } else if components.iter().any(|c| c.contains("iot") || c.contains("embedded")) {
+        } else if components
+            .iter()
+            .any(|c| c.contains("iot") || c.contains("embedded"))
+        {
             "firmware exploitation → lateral movement".to_string()
         } else {
             "remote code execution → privilege escalation".to_string()
@@ -582,20 +726,34 @@ impl PredictiveEngine {
     }
 
     fn predict_timeframe(&self, confidence: f64) -> String {
-        if confidence > 0.9 { "7-14 days".to_string() }
-        else if confidence > 0.7 { "2-4 weeks".to_string() }
-        else if confidence > 0.5 { "1-3 months".to_string() }
-        else { "3-6 months".to_string() }
+        if confidence > 0.9 {
+            "7-14 days".to_string()
+        } else if confidence > 0.7 {
+            "2-4 weeks".to_string()
+        } else if confidence > 0.5 {
+            "1-3 months".to_string()
+        } else {
+            "3-6 months".to_string()
+        }
     }
 
     fn predict_timeframe_enum(&self, confidence: f64) -> TimeFrame {
-        if confidence > 0.9 { TimeFrame::Days(14) }
-        else if confidence > 0.7 { TimeFrame::Weeks(4) }
-        else if confidence > 0.5 { TimeFrame::Months(3) }
-        else { TimeFrame::Months(6) }
+        if confidence > 0.9 {
+            TimeFrame::Days(14)
+        } else if confidence > 0.7 {
+            TimeFrame::Weeks(4)
+        } else if confidence > 0.5 {
+            TimeFrame::Months(3)
+        } else {
+            TimeFrame::Months(6)
+        }
     }
 
-    fn extract_trend_signals(&self, indicator: &str, data: &[(DateTime<Utc>, f64)]) -> Vec<TrendSignal> {
+    fn extract_trend_signals(
+        &self,
+        indicator: &str,
+        data: &[(DateTime<Utc>, f64)],
+    ) -> Vec<TrendSignal> {
         let mut signals = Vec::new();
 
         if data.len() >= 2 {
@@ -606,7 +764,11 @@ impl PredictiveEngine {
             signals.push(TrendSignal {
                 indicator: format!("{}_delta", indicator),
                 value: change,
-                direction: if change > 0.0 { TrendDirection::Increasing } else { TrendDirection::Decreasing },
+                direction: if change > 0.0 {
+                    TrendDirection::Increasing
+                } else {
+                    TrendDirection::Decreasing
+                },
                 strength: change.abs().min(1.0),
                 domain: PredictionDomain::MarketTrend,
             });
@@ -616,16 +778,31 @@ impl PredictiveEngine {
     }
 
     fn calculate_momentum(&self, data: &[(DateTime<Utc>, f64)]) -> f64 {
-        if data.len() < 3 { return 0.0; }
+        if data.len() < 3 {
+            return 0.0;
+        }
         let recent: f64 = data.iter().rev().take(3).map(|(_, v)| v).sum::<f64>() / 3.0;
-        let older: f64 = data.iter().rev().skip(3).take(3).map(|(_, v)| v).sum::<f64>() / 3.0;
-        if older == 0.0 { return 0.0; }
+        let older: f64 = data
+            .iter()
+            .rev()
+            .skip(3)
+            .take(3)
+            .map(|(_, v)| v)
+            .sum::<f64>()
+            / 3.0;
+        if older == 0.0 {
+            return 0.0;
+        }
         (recent - older) / older.abs()
     }
 
     fn detect_seasonality(&self, data: &[(DateTime<Utc>, f64)]) -> SeasonalityResult {
         if data.len() < 14 {
-            return SeasonalityResult { period_days: 0, strength: 0.0, confidence: 0.0 };
+            return SeasonalityResult {
+                period_days: 0,
+                strength: 0.0,
+                confidence: 0.0,
+            };
         }
 
         // Simple autocorrelation for seasonality
@@ -652,14 +829,21 @@ impl PredictiveEngine {
     }
 
     fn autocorrelation(values: &[f64], lag: usize, mean: f64, variance: f64) -> f64 {
-        if variance == 0.0 || lag >= values.len() { return 0.0; }
+        if variance == 0.0 || lag >= values.len() {
+            return 0.0;
+        }
         let n = values.len() - lag;
-        let cov: f64 = (0..n).map(|i| (values[i] - mean) * (values[i + lag] - mean)).sum::<f64>() / n as f64;
+        let cov: f64 = (0..n)
+            .map(|i| (values[i] - mean) * (values[i + lag] - mean))
+            .sum::<f64>()
+            / n as f64;
         cov / variance
     }
 
     fn calculate_volatility(&self, data: &[(DateTime<Utc>, f64)]) -> f64 {
-        if data.len() < 2 { return 0.0; }
+        if data.len() < 2 {
+            return 0.0;
+        }
         let values: Vec<f64> = data.iter().map(|(_, v)| *v).collect();
         let mean = values.iter().sum::<f64>() / values.len() as f64;
         let variance = values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / values.len() as f64;
@@ -674,37 +858,62 @@ impl PredictiveEngine {
     }
 
     fn fit_logistic_curve(&self, data: &[(DateTime<Utc>, f64)]) -> (f64, f64, f64) {
-        if data.len() < 2 { return (0.5, 0.01, 0.95); }
+        if data.len() < 2 {
+            return (0.5, 0.01, 0.95);
+        }
         let current = data.last().unwrap().1;
         let first = data.first().unwrap().1;
-        let growth = if first > 0.0 { (current / first).ln() / data.len() as f64 } else { 0.01 };
+        let growth = if first > 0.0 {
+            (current / first).ln() / data.len() as f64
+        } else {
+            0.01
+        };
         (current, growth, 0.95)
     }
 
     fn calculate_sentiment_velocity(&self, data: &[(DateTime<Utc>, f64)]) -> f64 {
-        if data.len() < 2 { return 0.0; }
+        if data.len() < 2 {
+            return 0.0;
+        }
         let recent = data.iter().rev().take(3).map(|(_, v)| v).sum::<f64>() / 3.0;
-        let older = data.iter().rev().skip(3).take(3).map(|(_, v)| v).sum::<f64>() / 3.0;
+        let older = data
+            .iter()
+            .rev()
+            .skip(3)
+            .take(3)
+            .map(|(_, v)| v)
+            .sum::<f64>()
+            / 3.0;
         recent - older
     }
 
     fn calculate_virality_potential(&self, data: &[(DateTime<Utc>, f64)]) -> f64 {
-        if data.len() < 3 { return 0.0; }
+        if data.len() < 3 {
+            return 0.0;
+        }
         let acceleration = self.calculate_momentum(data);
         let recency = data.last().unwrap().1;
         (acceleration.abs() * 0.5 + recency * 0.5).min(1.0)
     }
 
     fn calculate_attention_decay(&self, data: &[(DateTime<Utc>, f64)]) -> f64 {
-        if data.len() < 2 { return 0.0; }
+        if data.len() < 2 {
+            return 0.0;
+        }
         let recent = data.iter().rev().take(3).map(|(_, v)| v).sum::<f64>() / 3.0;
-        let peak = data.iter().map(|(_, v)| v).fold(f64::NEG_INFINITY, |a, b| a.max(*b));
-        if peak == 0.0 { return 0.0; }
+        let peak = data
+            .iter()
+            .map(|(_, v)| v)
+            .fold(f64::NEG_INFINITY, |a, b| a.max(*b));
+        if peak == 0.0 {
+            return 0.0;
+        }
         1.0 - (recent / peak)
     }
 
     fn extract_cve_patterns(&self, findings: &[&Finding]) -> Vec<String> {
-        findings.iter()
+        findings
+            .iter()
             .filter_map(|f| {
                 let re = regex::Regex::new(r"CVE-\d{4}-\d+").ok()?;
                 re.find(&f.description).map(|m| m.as_str().to_string())
@@ -715,12 +924,15 @@ impl PredictiveEngine {
     fn find_similar_cves(&self, cve_id: &str, cortex: &HypergraphCortex) -> Vec<SimilarCve> {
         // Extract year and number from CVE
         let parts: Vec<&str> = cve_id.split('-').collect();
-        if parts.len() < 3 { return vec![]; }
+        if parts.len() < 3 {
+            return vec![];
+        }
 
         let year = parts[1];
         let findings = cortex.get_all_findings();
 
-        findings.iter()
+        findings
+            .iter()
             .filter(|f| f.description.contains("CVE-") && f.description.contains(year))
             .map(|f| SimilarCve {
                 cve_id: f.id.clone(),
@@ -732,8 +944,15 @@ impl PredictiveEngine {
     }
 
     fn get_domain_accuracy(&self, domain: &str) -> f64 {
-        self.accuracy_tracker.get(domain)
-            .map(|(correct, total)| if *total > 0 { *correct as f64 / *total as f64 } else { 0.5 })
+        self.accuracy_tracker
+            .get(domain)
+            .map(|(correct, total)| {
+                if *total > 0 {
+                    *correct as f64 / *total as f64
+                } else {
+                    0.5
+                }
+            })
             .unwrap_or(0.5)
     }
 
@@ -753,28 +972,43 @@ impl PredictiveEngine {
 
     /// Record whether a prediction was correct (feedback loop)
     pub fn record_outcome(&mut self, prediction_id: &str, was_correct: bool) {
-        if let Some(pred) = self.prediction_history.iter().find(|p| p.id == prediction_id) {
+        if let Some(pred) = self
+            .prediction_history
+            .iter()
+            .find(|p| p.id == prediction_id)
+        {
             let domain = format!("{:?}", pred.domain);
             let entry = self.accuracy_tracker.entry(domain).or_insert((0, 0));
             entry.1 += 1;
-            if was_correct { entry.0 += 1; }
+            if was_correct {
+                entry.0 += 1;
+            }
 
-            info!("PREDICTIVE: Outcome recorded for {} | correct={} | domain accuracy updated", prediction_id, was_correct);
+            info!(
+                "PREDICTIVE: Outcome recorded for {} | correct={} | domain accuracy updated",
+                prediction_id, was_correct
+            );
         }
     }
 
     /// Get all predictions for a target
     pub fn get_predictions_for_target(&self, target: &str) -> Vec<&PredictionResult> {
-        self.prediction_history.iter()
+        self.prediction_history
+            .iter()
             .filter(|p| p.target == target)
             .collect()
     }
 
     /// Get prediction accuracy report
     pub fn accuracy_report(&self) -> Vec<(String, f64, u64)> {
-        self.accuracy_tracker.iter()
+        self.accuracy_tracker
+            .iter()
             .map(|(domain, (correct, total))| {
-                let acc = if *total > 0 { *correct as f64 / *total as f64 } else { 0.0 };
+                let acc = if *total > 0 {
+                    *correct as f64 / *total as f64
+                } else {
+                    0.0
+                };
                 (domain.clone(), acc, *total)
             })
             .collect()

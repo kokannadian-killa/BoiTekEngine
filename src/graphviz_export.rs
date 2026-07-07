@@ -2,38 +2,54 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use std::collections::HashMap;
-use petgraph::graph::{Graph, NodeIndex};
-use petgraph::Direction;
-use serde::{Serialize, Deserialize};
 use anyhow::Result;
 use log::info;
+use petgraph::graph::{Graph, NodeIndex};
+use petgraph::Direction;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// GraphViz DOT format exporter with styling by node type.
 pub struct GraphvizExporter;
 
 impl GraphvizExporter {
     /// Export a petgraph to GraphViz DOT format with blood & blade aesthetics.
-    pub fn to_dot<N, E>(graph: &Graph<N, E>, node_labels: &HashMap<NodeIndex, String>, node_types: &HashMap<NodeIndex, String>) -> String
+    pub fn to_dot<N, E>(
+        graph: &Graph<N, E>,
+        node_labels: &HashMap<NodeIndex, String>,
+        node_types: &HashMap<NodeIndex, String>,
+    ) -> String
     where
         N: std::fmt::Debug,
         E: std::fmt::Debug,
     {
         let mut dot = String::new();
         dot.push_str("digraph BiotekengineHypergraph {\n");
-        dot.push_str("  graph [fontname=\"Share Tech Mono\", bgcolor=\"#0a0a0f\", margin=0, rankdir=LR];\n");
+        dot.push_str(
+            "  graph [fontname=\"Share Tech Mono\", bgcolor=\"#0a0a0f\", margin=0, rankdir=LR];\n",
+        );
         dot.push_str("  node [fontname=\"Share Tech Mono\", shape=ellipse, style=filled, fontsize=9, fontcolor=\"#e0e0e0\"];\n");
         dot.push_str("  edge [fontname=\"Share Tech Mono\", color=\"#445566\", fontsize=8, arrowhead=vee];\n\n");
 
         // Node definitions
         for node_idx in graph.node_indices() {
-            let label = node_labels.get(&node_idx).cloned().unwrap_or_else(|| format!("node_{:?}", node_idx));
-            let node_type = node_types.get(&node_idx).cloned().unwrap_or_else(|| "unknown".to_string());
+            let label = node_labels
+                .get(&node_idx)
+                .cloned()
+                .unwrap_or_else(|| format!("node_{:?}", node_idx));
+            let node_type = node_types
+                .get(&node_idx)
+                .cloned()
+                .unwrap_or_else(|| "unknown".to_string());
             let (shape, color, fillcolor) = Self::node_style(&node_type);
             let safe_label = label.replace("\"", "\'").replace("\n", " \\n");
             dot.push_str(&format!(
                 "  \"{}\" [shape={}, color=\"{}\", fillcolor=\"{}\", label=\"{}\"];\n",
-                node_idx.index(), shape, color, fillcolor, safe_label
+                node_idx.index(),
+                shape,
+                color,
+                fillcolor,
+                safe_label
             ));
         }
 
@@ -52,18 +68,22 @@ impl GraphvizExporter {
 
     fn node_style(node_type: &str) -> (&'static str, &'static str, &'static str) {
         match node_type {
-            "finding" | "vulnerability" => ("circle", "#ff0033", "#2d0008"),      // Blood red
-            "prediction" | "hypothesis" => ("diamond", "#ff00ff", "#2d002d"),   // Magenta venom
-            "asset" | "target" => ("box", "#00f0ff", "#001a2d"),                  // Cyan blade
-            "technique" | "attack" => ("ellipse", "#ffaa00", "#2d1a00"),          // Toxic orange
-            "mitigation" | "defense" => ("hexagon", "#00ff88", "#002d1a"),        // Acid green
-            "knowledge" | "pattern" => ("octagon", "#8800ff", "#1a002d"),          // Violet void
-            _ => ("ellipse", "#445566", "#15151f"),                                // Steel default
+            "finding" | "vulnerability" => ("circle", "#ff0033", "#2d0008"), // Blood red
+            "prediction" | "hypothesis" => ("diamond", "#ff00ff", "#2d002d"), // Magenta venom
+            "asset" | "target" => ("box", "#00f0ff", "#001a2d"),             // Cyan blade
+            "technique" | "attack" => ("ellipse", "#ffaa00", "#2d1a00"),     // Toxic orange
+            "mitigation" | "defense" => ("hexagon", "#00ff88", "#002d1a"),   // Acid green
+            "knowledge" | "pattern" => ("octagon", "#8800ff", "#1a002d"),    // Violet void
+            _ => ("ellipse", "#445566", "#15151f"),                          // Steel default
         }
     }
 
     /// Export to D3.js force-directed graph JSON format.
-    pub fn to_d3_json<N, E>(graph: &Graph<N, E>, node_labels: &HashMap<NodeIndex, String>, node_types: &HashMap<NodeIndex, String>) -> D3Graph
+    pub fn to_d3_json<N, E>(
+        graph: &Graph<N, E>,
+        node_labels: &HashMap<NodeIndex, String>,
+        node_types: &HashMap<NodeIndex, String>,
+    ) -> D3Graph
     where
         N: std::fmt::Debug,
         E: std::fmt::Debug,
@@ -73,8 +93,14 @@ impl GraphvizExporter {
 
         for node_idx in graph.node_indices() {
             let id = node_idx.index();
-            let label = node_labels.get(&node_idx).cloned().unwrap_or_else(|| format!("node_{}", id));
-            let node_type = node_types.get(&node_idx).cloned().unwrap_or_else(|| "unknown".to_string());
+            let label = node_labels
+                .get(&node_idx)
+                .cloned()
+                .unwrap_or_else(|| format!("node_{}", id));
+            let node_type = node_types
+                .get(&node_idx)
+                .cloned()
+                .unwrap_or_else(|| "unknown".to_string());
             let (shape, color, _fill) = Self::node_style(&node_type);
             let group = match node_type.as_str() {
                 "finding" | "vulnerability" => 1,
@@ -100,8 +126,14 @@ impl GraphvizExporter {
         let mut links = Vec::new();
         for edge_idx in graph.edge_indices() {
             if let Some((src, tgt)) = graph.edge_endpoints(edge_idx) {
-                if let (Some(&source), Some(&target)) = (node_id_map.get(&src), node_id_map.get(&tgt)) {
-                    links.push(D3Link { source, target, value: 1 });
+                if let (Some(&source), Some(&target)) =
+                    (node_id_map.get(&src), node_id_map.get(&tgt))
+                {
+                    links.push(D3Link {
+                        source,
+                        target,
+                        value: 1,
+                    });
                 }
             }
         }

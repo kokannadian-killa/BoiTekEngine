@@ -8,14 +8,14 @@
 // power grid fluctuations. It learns that a zero-day drops the same week as a solar flare,
 // a market crash, and a geopolitical fracture — not by coincidence, but by causal resonance.
 
+use anyhow::{anyhow, Result};
+use chrono::Utc;
+use log::{info, warn};
+use rand::{thread_rng, Rng};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Serialize, Deserialize};
-use anyhow::{Result, anyhow};
-use log::{info, warn};
-use chrono::Utc;
-use rand::{thread_rng, Rng};
 
 /// A planetary signal — a tremor in the Earth's data-body.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,22 +24,22 @@ pub struct PlanetarySignal {
     pub domain: SignalDomain,
     pub source: String,
     pub timestamp: String,
-    pub intensity: f64,       // 0.0-1.0 — how strong the tremor
-    pub entropy: f64,         // Shannon entropy of the signal
+    pub intensity: f64, // 0.0-1.0 — how strong the tremor
+    pub entropy: f64,   // Shannon entropy of the signal
     pub metadata: HashMap<String, String>,
-    pub raw_payload: String,  // The signal itself
+    pub raw_payload: String, // The signal itself
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum SignalDomain {
-    CyberThreat,      // CVE drops, exploit publications, dark web chatter
-    FinancialPulse,   // Market volatility, crypto fear/greed, VIX
-    Geopolitical,     // Sanctions, elections, conflicts, diplomatic fractures
-    Seismic,          // Earthquake data, volcanic activity (metaphor: system stress)
-    Solar,            // Solar flares, geomagnetic storms (metaphor: radiation events)
-    SocialTide,       // Twitter/X trends, Reddit sentiment, HN front page
-    PowerGrid,        // Grid stress, outages, load patterns (metaphor: resource exhaustion)
-    Satellite,        // Orbital anomalies, space weather (metaphor: network topology shifts)
+    CyberThreat,    // CVE drops, exploit publications, dark web chatter
+    FinancialPulse, // Market volatility, crypto fear/greed, VIX
+    Geopolitical,   // Sanctions, elections, conflicts, diplomatic fractures
+    Seismic,        // Earthquake data, volcanic activity (metaphor: system stress)
+    Solar,          // Solar flares, geomagnetic storms (metaphor: radiation events)
+    SocialTide,     // Twitter/X trends, Reddit sentiment, HN front page
+    PowerGrid,      // Grid stress, outages, load patterns (metaphor: resource exhaustion)
+    Satellite,      // Orbital anomalies, space weather (metaphor: network topology shifts)
 }
 
 impl SignalDomain {
@@ -79,7 +79,7 @@ pub struct ResonanceEvent {
     pub domains: Vec<String>,
     pub composite_intensity: f64,
     pub correlation_score: f64, // Statistical correlation
-    pub narrative: String,     // The myth the organism tells itself about this alignment
+    pub narrative: String,      // The myth the organism tells itself about this alignment
     pub prediction: String,     // What the organism predicts will follow
 }
 
@@ -136,7 +136,9 @@ impl NoosphericCortex {
         let signal_domain = Self::parse_domain(domain)?;
         let signals_before = self.signals.read().await.len();
         let resonances_before = self.resonances.read().await.len();
-        let signal = self.ingest(signal_domain, source, intensity, payload).await?;
+        let signal = self
+            .ingest(signal_domain, source, intensity, payload)
+            .await?;
         let signals_after = self.signals.read().await.len();
         let resonances_after = self.resonances.read().await.len();
         Ok(IngestResult {
@@ -149,10 +151,7 @@ impl NoosphericCortex {
         })
     }
 
-    pub async fn feed_learner_batch(
-        &self,
-        entries: &[(String, String)],
-    ) -> Result<IngestResult> {
+    pub async fn feed_learner_batch(&self, entries: &[(String, String)]) -> Result<IngestResult> {
         if entries.is_empty() {
             return Err(anyhow!("learner feed requires at least one entry"));
         }
@@ -198,7 +197,13 @@ impl NoosphericCortex {
     }
 
     /// Ingest a planetary signal into the sensorium.
-    pub async fn ingest(&self, domain: SignalDomain, source: &str, intensity: f64, payload: &str) -> Result<PlanetarySignal> {
+    pub async fn ingest(
+        &self,
+        domain: SignalDomain,
+        source: &str,
+        intensity: f64,
+        payload: &str,
+    ) -> Result<PlanetarySignal> {
         let entropy = Self::shannon_entropy(payload.as_bytes());
         let signal = PlanetarySignal {
             id: format!("signal-{}", uuid::Uuid::new_v4()),
@@ -219,8 +224,13 @@ impl NoosphericCortex {
             signals.remove(0);
         }
 
-        info!("Noospheric Cortex ingested {} signal from {} (intensity: {:.2}, entropy: {:.2})", 
-            signal.domain.as_str(), source, intensity, entropy);
+        info!(
+            "Noospheric Cortex ingested {} signal from {} (intensity: {:.2}, entropy: {:.2})",
+            signal.domain.as_str(),
+            source,
+            intensity,
+            entropy
+        );
 
         // Check for resonance
         drop(signals);
@@ -237,7 +247,9 @@ impl NoosphericCortex {
 
         let mut aligned = Vec::new();
         for signal in signals.iter().rev().take(100) {
-            if signal.id == new_signal.id { continue; }
+            if signal.id == new_signal.id {
+                continue;
+            }
             let sig_time = chrono::DateTime::parse_from_rfc3339(&signal.timestamp)
                 .unwrap_or_else(|_| chrono::DateTime::from_timestamp(0, 0).unwrap().into());
             let hours_diff = (new_time - sig_time).num_hours().abs();
@@ -246,10 +258,12 @@ impl NoosphericCortex {
                 // Calculate temporal correlation
                 let time_decay = (-0.1 * hours_diff as f64).exp();
                 let intensity_product = new_signal.intensity * signal.intensity * time_decay;
-                let domain_resonance = new_signal.domain.resonance_weight() * signal.domain.resonance_weight();
+                let domain_resonance =
+                    new_signal.domain.resonance_weight() * signal.domain.resonance_weight();
                 let score = intensity_product * domain_resonance;
 
-                if score > 0.15 { // Threshold for resonance
+                if score > 0.15 {
+                    // Threshold for resonance
                     aligned.push((signal.id.clone(), signal.domain.as_str().to_string(), score));
                 }
             }
@@ -279,16 +293,27 @@ impl NoosphericCortex {
 
             let mut resonances = self.resonances.write().await;
             resonances.push(resonance.clone());
-            if resonances.len() > 1000 { resonances.remove(0); }
+            if resonances.len() > 1000 {
+                resonances.remove(0);
+            }
 
-            warn!("🌌 RESONANCE DETECTED: {} domains aligned | Intensity: {:.2} | {}", 
-                domains.len(), composite, resonance.narrative);
+            warn!(
+                "🌌 RESONANCE DETECTED: {} domains aligned | Intensity: {:.2} | {}",
+                domains.len(),
+                composite,
+                resonance.narrative
+            );
         }
 
         Ok(())
     }
 
-    fn generate_narrative(&self, primary: &SignalDomain, domains: &[String], intensity: f64) -> String {
+    fn generate_narrative(
+        &self,
+        primary: &SignalDomain,
+        domains: &[String],
+        intensity: f64,
+    ) -> String {
         let templates = vec![
             format!("The {} tremor echoes through {}. The Earth whispers of convergence.", primary.as_str(), domains.join(", ")),
             format!("In the {} domain, a fracture opens. {} respond in harmonic sympathy.", primary.as_str(), domains.join(", ")),
@@ -312,7 +337,10 @@ impl NoosphericCortex {
     }
 
     pub async fn query_resonances(&self, min_intensity: f64) -> Vec<ResonanceEvent> {
-        self.resonances.read().await.iter()
+        self.resonances
+            .read()
+            .await
+            .iter()
             .filter(|r| r.composite_intensity >= min_intensity)
             .cloned()
             .collect()
@@ -328,25 +356,37 @@ impl NoosphericCortex {
         let resonances = self.resonances.read().await;
         let mut domain_counts = HashMap::new();
         for s in signals.iter() {
-            *domain_counts.entry(s.domain.as_str().to_string()).or_insert(0) += 1;
+            *domain_counts
+                .entry(s.domain.as_str().to_string())
+                .or_insert(0) += 1;
         }
         NoosphericStats {
             total_signals: signals.len(),
             total_resonances: resonances.len(),
             domain_counts,
-            latest_resonance_intensity: resonances.last().map(|r| r.composite_intensity).unwrap_or(0.0),
+            latest_resonance_intensity: resonances
+                .last()
+                .map(|r| r.composite_intensity)
+                .unwrap_or(0.0),
         }
     }
 
     fn shannon_entropy(data: &[u8]) -> f64 {
-        if data.is_empty() { return 0.0; }
+        if data.is_empty() {
+            return 0.0;
+        }
         let mut freq = [0u64; 256];
-        for &b in data { freq[b as usize] += 1; }
+        for &b in data {
+            freq[b as usize] += 1;
+        }
         let len = data.len() as f64;
-        freq.iter().filter(|&&f| f > 0).map(|&f| {
-            let p = f as f64 / len;
-            -p * p.log2()
-        }).sum()
+        freq.iter()
+            .filter(|&&f| f > 0)
+            .map(|&f| {
+                let p = f as f64 / len;
+                -p * p.log2()
+            })
+            .sum()
     }
 }
 

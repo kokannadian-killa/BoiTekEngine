@@ -6,8 +6,16 @@ pub struct SwarmForge {
 }
 
 impl SwarmForge {
-    pub fn new(config: &Config) -> Self { SwarmForge { config: config.clone() } }
-    pub async fn build_tools(&self, target: &str, _cortex: &HypergraphCortex) -> anyhow::Result<Vec<String>> {
+    pub fn new(config: &Config) -> Self {
+        SwarmForge {
+            config: config.clone(),
+        }
+    }
+    pub async fn build_tools(
+        &self,
+        target: &str,
+        _cortex: &HypergraphCortex,
+    ) -> anyhow::Result<Vec<String>> {
         Ok(vec![
             format!("recon:{}", target),
             format!("probe:{}", target),

@@ -13,16 +13,16 @@
 // `format_extension_cli`, `mine_prospect`, `rank_prospects_from_veins`, `propose_seed`,
 // `record_outcome`, and `ProbabilityStore` via `probability_store` below.
 
+use anyhow::{anyhow, Result};
+use chrono::Utc;
+use log::{debug, info, warn};
+use rand::rngs::StdRng;
+use rand::{thread_rng, Rng, SeedableRng};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Serialize, Deserialize};
-use anyhow::{Result, anyhow};
-use log::{info, warn, debug};
-use chrono::Utc;
-use rand::{thread_rng, Rng, SeedableRng};
-use rand::rngs::StdRng;
-use sha2::{Digest, Sha256};
 
 #[path = "probability_store.rs"]
 pub mod probability_store;
@@ -343,7 +343,10 @@ impl ProbabilityMiningRig {
         });
 
         for vein in &discovered {
-            self.veins.write().await.insert(vein.id.clone(), vein.clone());
+            self.veins
+                .write()
+                .await
+                .insert(vein.id.clone(), vein.clone());
             if let Some(store) = &self.store {
                 if let Err(e) = store.save_vein(vein) {
                     warn!("probability store vein persist failed: {}", e);
@@ -406,7 +409,10 @@ impl ProbabilityMiningRig {
         vein.planted_seeds.push(seed.clone());
         vein.status = VeinStatus::Mined;
 
-        self.seeds.write().await.insert(seed.id.clone(), seed.clone());
+        self.seeds
+            .write()
+            .await
+            .insert(seed.id.clone(), seed.clone());
 
         if let Some(store) = &self.store {
             store.save_seed(&seed)?;
@@ -422,7 +428,11 @@ impl ProbabilityMiningRig {
     }
 
     /// Simulate probability tree collapse — Monte Carlo future simulation (RNG allowed here, not in prospect).
-    pub async fn simulate_collapse(&self, root_state: &str, iterations: usize) -> Result<ProbabilityTree> {
+    pub async fn simulate_collapse(
+        &self,
+        root_state: &str,
+        iterations: usize,
+    ) -> Result<ProbabilityTree> {
         let mut rng = StdRng::seed_from_u64(self.rng_seed);
         let mut branches: HashMap<String, (Vec<String>, f64, f64)> = HashMap::new();
 
@@ -698,7 +708,11 @@ impl ProbabilityMiningRig {
     }
 
     /// Client prospecting pass: mine veins then rank by pattern match.
-    pub async fn mine_prospect(&self, pattern: &str, input: &MiningInput) -> Result<MineProspectResult> {
+    pub async fn mine_prospect(
+        &self,
+        pattern: &str,
+        input: &MiningInput,
+    ) -> Result<MineProspectResult> {
         let mut mining_input = input.clone();
         if mining_input.domain.is_empty() {
             mining_input.domain = "prospect".to_string();
@@ -780,10 +794,7 @@ impl ProbabilityMiningRig {
 
     /// CLI block appended to predict-* output (additive; baseline output unchanged).
     pub fn format_extension_cli(ext: &PredictionExtension) -> String {
-        let dominant = ext
-            .dominant_branch
-            .as_deref()
-            .unwrap_or("none");
+        let dominant = ext.dominant_branch.as_deref().unwrap_or("none");
         format!(
             "\n--- Probability Mining Extension ---\n\
              command: {}\n\
@@ -823,14 +834,12 @@ impl ProbabilityMiningRig {
 
     /// CLI listing for `mine-prospect` handler.
     pub fn format_prospects_cli(result: &MineProspectResult) -> String {
-        let mut lines = vec![
-            format!(
-                "Prospect pattern '{}' — {} vein(s), {} ranked prospect(s):",
-                result.pattern,
-                result.veins.len(),
-                result.prospects.len()
-            ),
-        ];
+        let mut lines = vec![format!(
+            "Prospect pattern '{}' — {} vein(s), {} ranked prospect(s):",
+            result.pattern,
+            result.veins.len(),
+            result.prospects.len()
+        )];
         for (i, p) in result.prospects.iter().enumerate() {
             lines.push(format!(
                 "  {}. score={:.3} {:?} vein={} timing={} evidence=[{}]",
@@ -940,7 +949,11 @@ fn detect_veins(input: &MiningInput, domain: &str) -> Vec<ProbabilityVein> {
     veins
 }
 
-fn detect_temporal_gap(input: &MiningInput, domain: &str, discovered_at: &str) -> Option<ProbabilityVein> {
+fn detect_temporal_gap(
+    input: &MiningInput,
+    domain: &str,
+    discovered_at: &str,
+) -> Option<ProbabilityVein> {
     let mut evidence: Vec<String> = input
         .findings
         .iter()
@@ -989,7 +1002,11 @@ fn detect_temporal_gap(input: &MiningInput, domain: &str, discovered_at: &str) -
     ))
 }
 
-fn detect_information_asym(input: &MiningInput, domain: &str, discovered_at: &str) -> Option<ProbabilityVein> {
+fn detect_information_asym(
+    input: &MiningInput,
+    domain: &str,
+    discovered_at: &str,
+) -> Option<ProbabilityVein> {
     let high_sev: Vec<&FindingRef> = input
         .findings
         .iter()
@@ -1030,7 +1047,11 @@ fn detect_information_asym(input: &MiningInput, domain: &str, discovered_at: &st
     ))
 }
 
-fn detect_behavioral_chaos(input: &MiningInput, domain: &str, discovered_at: &str) -> Option<ProbabilityVein> {
+fn detect_behavioral_chaos(
+    input: &MiningInput,
+    domain: &str,
+    discovered_at: &str,
+) -> Option<ProbabilityVein> {
     let chaotic: Vec<&SignalRef> = input
         .noosphere_signals
         .iter()
@@ -1046,8 +1067,7 @@ fn detect_behavioral_chaos(input: &MiningInput, domain: &str, discovered_at: &st
         .map(|s| format!("signal:{}", s.key))
         .collect();
 
-    let avg_variance: f64 =
-        chaotic.iter().map(|s| s.variance).sum::<f64>() / chaotic.len() as f64;
+    let avg_variance: f64 = chaotic.iter().map(|s| s.variance).sum::<f64>() / chaotic.len() as f64;
     let uncertainty = avg_variance.clamp(0.0, 1.0);
 
     Some(build_vein(
@@ -1060,7 +1080,11 @@ fn detect_behavioral_chaos(input: &MiningInput, domain: &str, discovered_at: &st
     ))
 }
 
-fn detect_network_phase(input: &MiningInput, domain: &str, discovered_at: &str) -> Option<ProbabilityVein> {
+fn detect_network_phase(
+    input: &MiningInput,
+    domain: &str,
+    discovered_at: &str,
+) -> Option<ProbabilityVein> {
     let net = input.network_phase.as_ref()?;
     if net.peer_churn < NETWORK_CHURN_THRESHOLD && net.partition_risk < NETWORK_CHURN_THRESHOLD {
         return None;
@@ -1082,7 +1106,11 @@ fn detect_network_phase(input: &MiningInput, domain: &str, discovered_at: &str) 
     ))
 }
 
-fn detect_crypto_weakness(input: &MiningInput, domain: &str, discovered_at: &str) -> Option<ProbabilityVein> {
+fn detect_crypto_weakness(
+    input: &MiningInput,
+    domain: &str,
+    discovered_at: &str,
+) -> Option<ProbabilityVein> {
     let crypto_keywords = ["crypto", "tls", "cert", "cipher", "entropy", "vault", "key"];
 
     let mut evidence: Vec<String> = input
@@ -1138,7 +1166,11 @@ fn detect_crypto_weakness(input: &MiningInput, domain: &str, discovered_at: &str
     ))
 }
 
-fn detect_entropy_gradient(input: &MiningInput, domain: &str, discovered_at: &str) -> Option<ProbabilityVein> {
+fn detect_entropy_gradient(
+    input: &MiningInput,
+    domain: &str,
+    discovered_at: &str,
+) -> Option<ProbabilityVein> {
     let held: Vec<&HypothesisRef> = input
         .held_hypotheses
         .iter()
@@ -1176,7 +1208,8 @@ fn build_vein(
     coordinates: Vec<f64>,
 ) -> ProbabilityVein {
     let estimated_value = uncertainty_depth * evidence_ids.len() as f64 * 10.0;
-    let collapse_probability = (uncertainty_depth * 0.85 + evidence_ids.len() as f64 * 0.02).clamp(0.0, 1.0);
+    let collapse_probability =
+        (uncertainty_depth * 0.85 + evidence_ids.len() as f64 * 0.02).clamp(0.0, 1.0);
 
     ProbabilityVein {
         id: deterministic_vein_id(domain, &vein_type, evidence_ids),
@@ -1366,12 +1399,7 @@ fn compute_adjusted_confidence(
     let vein_boost = if veins.is_empty() {
         0.0
     } else {
-        veins
-            .iter()
-            .map(|v| v.collapse_probability)
-            .sum::<f64>()
-            / veins.len() as f64
-            * 0.1
+        veins.iter().map(|v| v.collapse_probability).sum::<f64>() / veins.len() as f64 * 0.1
     };
 
     (baseline * entropy_factor + vein_boost).clamp(0.0, 1.0)
@@ -1510,17 +1538,17 @@ mod tests {
                 "{:?} must cite evidence",
                 vein.vein_type
             );
-            assert!(
-                vein.id.starts_with("vein-"),
-                "deterministic id prefix"
-            );
+            assert!(vein.id.starts_with("vein-"), "deterministic id prefix");
         }
 
         let temporal = veins
             .iter()
             .find(|v| v.vein_type == VeinType::TemporalGap)
             .unwrap();
-        assert!(temporal.evidence_ids.iter().any(|e| e.contains("f-stale-1")));
+        assert!(temporal
+            .evidence_ids
+            .iter()
+            .any(|e| e.contains("f-stale-1")));
         assert!(temporal
             .evidence_ids
             .iter()
@@ -1606,7 +1634,12 @@ mod tests {
     async fn extend_prediction_skips_empty_input() {
         let rig = ProbabilityMiningRig::new();
         let ext = rig
-            .extend_prediction(PredictCommand::Social, "topic", 0.55, &MiningInput::default())
+            .extend_prediction(
+                PredictCommand::Social,
+                "topic",
+                0.55,
+                &MiningInput::default(),
+            )
             .await
             .unwrap();
         assert_eq!(ext.veins_discovered, 0);
@@ -1641,10 +1674,7 @@ mod tests {
         assert_eq!(proposal.vein_id, crypto.id);
         assert_eq!(proposal.status, ProposalStatus::Pending);
         assert_eq!(proposal.risk, SeedRisk::Low);
-        assert!(matches!(
-            proposal.action,
-            SeedAction::RunDryLab { .. }
-        ));
+        assert!(matches!(proposal.action, SeedAction::RunDryLab { .. }));
     }
 
     #[tokio::test]

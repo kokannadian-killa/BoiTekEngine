@@ -2,15 +2,15 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use crate::hypergraph_cortex::{HypergraphCortex, CortexNode, CortexEdge};
 use crate::crypt_engine::CryptEngine;
+use crate::hypergraph_cortex::{CortexEdge, CortexNode, HypergraphCortex};
 use anyhow::Result;
 use chrono::{DateTime, Utc};
-use log::{info, warn, debug};
-use serde::{Serialize, Deserialize};
+use log::{debug, info, warn};
+use serde::{Deserialize, Serialize};
+use sled::Db;
 use std::collections::HashMap;
 use std::path::Path;
-use sled::Db;
 
 /// Time Travel is the organism's ability to remember every version of itself.
 /// Every mutation to the hypergraph creates a snapshot.
@@ -59,7 +59,10 @@ impl TimeTravel {
 
         let timeline = Self::load_timeline(&db)?;
 
-        info!("TIME TRAVEL: Engine initialized. {} snapshots in timeline.", timeline.snapshots.len());
+        info!(
+            "TIME TRAVEL: Engine initialized. {} snapshots in timeline.",
+            timeline.snapshots.len()
+        );
 
         Ok(TimeTravel {
             db,
@@ -70,14 +73,23 @@ impl TimeTravel {
     }
 
     /// Create a snapshot of the current hypergraph state
-    pub async fn snapshot(&mut self, cortex: &HypergraphCortex, label: &str, tags: Vec<String>) -> Result<String> {
+    pub async fn snapshot(
+        &mut self,
+        cortex: &HypergraphCortex,
+        label: &str,
+        tags: Vec<String>,
+    ) -> Result<String> {
         let id = format!("snapshot_{}", Utc::now().timestamp_millis());
 
         let nodes = cortex.export_nodes();
 
         let mut edges = Vec::new();
         for (from_index, to_index, edge_type) in cortex.export_edges() {
-            edges.push(SnapshotEdge { from_index, to_index, edge_type });
+            edges.push(SnapshotEdge {
+                from_index,
+                to_index,
+                edge_type,
+            });
         }
 
         let checksum = Self::calculate_checksum(&nodes, &edges);
@@ -102,30 +114,37 @@ impl TimeTravel {
         // Encrypt and persist
         let serialized = serde_json::to_vec(&snapshot)?;
         let encrypted = self.crypt.seal(&serialized)?;
-        self.db.insert(format!("snapshot:{}", id), encrypted.as_bytes())?;
+        self.db
+            .insert(format!("snapshot:{}", id), encrypted.as_bytes())?;
         self.db.flush()?;
 
         self.timeline.snapshots.push(snapshot);
         self.timeline.current_index = self.timeline.snapshots.len() - 1;
         self.save_timeline()?;
 
-        info!("TIME TRAVEL: Snapshot {} created | {} nodes, {} edges | '{}'", 
-            id, node_count, edge_count, label);
+        info!(
+            "TIME TRAVEL: Snapshot {} created | {} nodes, {} edges | '{}'",
+            id, node_count, edge_count, label
+        );
 
         Ok(id)
     }
 
     /// Travel to a specific snapshot and restore the hypergraph
     pub async fn travel_to(&self, snapshot_id: &str) -> Result<GraphSnapshot> {
-        let encrypted = self.db.get(format!("snapshot:{}", snapshot_id))?
+        let encrypted = self
+            .db
+            .get(format!("snapshot:{}", snapshot_id))?
             .ok_or_else(|| anyhow::anyhow!("Snapshot {} not found", snapshot_id))?;
 
         let encrypted_str = String::from_utf8(encrypted.to_vec())?;
         let decrypted = self.crypt.unseal(&encrypted_str)?;
         let snapshot: GraphSnapshot = serde_json::from_slice(&decrypted)?;
 
-        info!("TIME TRAVEL: Traveling to snapshot {} from {} | {} nodes, {} edges",
-            snapshot_id, snapshot.timestamp, snapshot.node_count, snapshot.edge_count);
+        info!(
+            "TIME TRAVEL: Traveling to snapshot {} from {} | {} nodes, {} edges",
+            snapshot_id, snapshot.timestamp, snapshot.node_count, snapshot.edge_count
+        );
 
         Ok(snapshot)
     }
@@ -143,7 +162,11 @@ impl TimeTravel {
         // Find added nodes (in 'to' but not in 'from')
         for node in &to.nodes {
             let node_id = Self::extract_node_id(node);
-            if !from.nodes.iter().any(|n| Self::extract_node_id(n) == node_id) {
+            if !from
+                .nodes
+                .iter()
+                .any(|n| Self::extract_node_id(n) == node_id)
+            {
                 added_nodes.push(node.clone());
             }
         }
@@ -156,8 +179,15 @@ impl TimeTravel {
             }
         }
 
-        info!("TIME TRAVEL: Diff between {} and {}: +{} nodes, -{} nodes, +{} edges, -{} edges",
-            from_id, to_id, added_nodes.len(), removed_nodes.len(), added_edges.len(), removed_edges.len());
+        info!(
+            "TIME TRAVEL: Diff between {} and {}: +{} nodes, -{} nodes, +{} edges, -{} edges",
+            from_id,
+            to_id,
+            added_nodes.len(),
+            removed_nodes.len(),
+            added_edges.len(),
+            removed_edges.len()
+        );
 
         Ok(SnapshotDiff {
             from_id: from_id.to_string(),
@@ -173,15 +203,19 @@ impl TimeTravel {
 
     /// List all snapshots in the timeline
     pub fn list_snapshots(&self) -> Vec<SnapshotSummary> {
-        self.timeline.snapshots.iter().map(|s| SnapshotSummary {
-            id: s.id.clone(),
-            timestamp: s.timestamp,
-            label: s.label.clone(),
-            node_count: s.node_count,
-            edge_count: s.edge_count,
-            tags: s.tags.clone(),
-            is_current: s.id == self.timeline.snapshots[self.timeline.current_index].id,
-        }).collect()
+        self.timeline
+            .snapshots
+            .iter()
+            .map(|s| SnapshotSummary {
+                id: s.id.clone(),
+                timestamp: s.timestamp,
+                label: s.label.clone(),
+                node_count: s.node_count,
+                edge_count: s.edge_count,
+                tags: s.tags.clone(),
+                is_current: s.id == self.timeline.snapshots[self.timeline.current_index].id,
+            })
+            .collect()
     }
 
     /// Prune old snapshots, keeping only the most recent N
@@ -195,7 +229,10 @@ impl TimeTravel {
 
         for snapshot in &removed {
             self.db.remove(format!("snapshot:{}", snapshot.id))?;
-            info!("TIME TRAVEL: Pruned snapshot {} from {}", snapshot.id, snapshot.timestamp);
+            info!(
+                "TIME TRAVEL: Pruned snapshot {} from {}",
+                snapshot.id, snapshot.timestamp
+            );
         }
 
         self.db.flush()?;
@@ -220,7 +257,9 @@ impl TimeTravel {
                 is_current: snap.id == self.timeline.snapshots[self.timeline.current_index].id,
             });
 
-            current = snap.parent_id.as_ref()
+            current = snap
+                .parent_id
+                .as_ref()
                 .and_then(|pid| self.timeline.snapshots.iter().find(|s| s.id == *pid));
         }
 
@@ -229,16 +268,28 @@ impl TimeTravel {
     }
 
     /// Auto-snapshot if interval has passed
-    pub async fn maybe_auto_snapshot(&mut self, cortex: &HypergraphCortex) -> Result<Option<String>> {
+    pub async fn maybe_auto_snapshot(
+        &mut self,
+        cortex: &HypergraphCortex,
+    ) -> Result<Option<String>> {
         if self.timeline.snapshots.is_empty() {
-            return Ok(Some(self.snapshot(cortex, "genesis", vec!["auto".to_string()]).await?));
+            return Ok(Some(
+                self.snapshot(cortex, "genesis", vec!["auto".to_string()])
+                    .await?,
+            ));
         }
 
         let last = &self.timeline.snapshots[self.timeline.current_index];
         let elapsed = Utc::now().signed_duration_since(last.timestamp);
 
         if elapsed.num_minutes() >= self.auto_snapshot_interval as i64 {
-            let id = self.snapshot(cortex, &format!("auto_{}", Utc::now().timestamp()), vec!["auto".to_string()]).await?;
+            let id = self
+                .snapshot(
+                    cortex,
+                    &format!("auto_{}", Utc::now().timestamp()),
+                    vec!["auto".to_string()],
+                )
+                .await?;
             Ok(Some(id))
         } else {
             Ok(None)
@@ -246,7 +297,9 @@ impl TimeTravel {
     }
 
     fn get_snapshot(&self, id: &str) -> Result<GraphSnapshot> {
-        let encrypted = self.db.get(format!("snapshot:{}", id))?
+        let encrypted = self
+            .db
+            .get(format!("snapshot:{}", id))?
             .ok_or_else(|| anyhow::anyhow!("Snapshot not found"))?;
         let encrypted_str = String::from_utf8(encrypted.to_vec())?;
         let decrypted = self.crypt.unseal(&encrypted_str)?;
@@ -264,7 +317,7 @@ impl TimeTravel {
     }
 
     fn calculate_checksum(nodes: &[CortexNode], edges: &[SnapshotEdge]) -> String {
-        use sha2::{Sha256, Digest};
+        use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
         hasher.update(&serde_json::to_vec(nodes).unwrap_or_default());
         hasher.update(&serde_json::to_vec(edges).unwrap_or_default());

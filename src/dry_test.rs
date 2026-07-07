@@ -1,5 +1,5 @@
+use crate::actor_model::{SwarmTask, TaskResult, TaskType};
 use crate::config::Config;
-use crate::actor_model::{TaskResult, SwarmTask, TaskType};
 use crate::task_executor::TaskExecutor;
 
 pub struct DryTest {
@@ -7,7 +7,11 @@ pub struct DryTest {
 }
 
 impl DryTest {
-    pub fn new(config: &Config) -> Self { DryTest { config: config.clone() } }
+    pub fn new(config: &Config) -> Self {
+        DryTest {
+            config: config.clone(),
+        }
+    }
     pub async fn run_all_tests(&self) -> Vec<TaskResult> {
         let mut results = Vec::new();
         for target in &["web_dummy", "api_dummy", "android_dummy", "zebra_dummy"] {

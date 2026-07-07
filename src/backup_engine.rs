@@ -2,12 +2,12 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use crate::crypt_engine::CryptEngine;
 use crate::config::Config;
+use crate::crypt_engine::CryptEngine;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
-use log::{info, warn, error};
-use serde::{Serialize, Deserialize};
+use log::{error, info, warn};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
@@ -44,11 +44,7 @@ pub struct BackupEngine {
 }
 
 impl BackupEngine {
-    pub fn new(
-        crypt: CryptEngine,
-        data_dir: &str,
-        backup_dir: &str,
-    ) -> Result<Self> {
+    pub fn new(crypt: CryptEngine, data_dir: &str, backup_dir: &str) -> Result<Self> {
         fs::create_dir_all(backup_dir)?;
 
         Ok(BackupEngine {
@@ -93,8 +89,16 @@ impl BackupEngine {
                 "-czf",
                 archive_path.to_str().unwrap(),
                 "-C",
-                Path::new(&self.data_dir).parent().unwrap().to_str().unwrap(),
-                Path::new(&self.data_dir).file_name().unwrap().to_str().unwrap(),
+                Path::new(&self.data_dir)
+                    .parent()
+                    .unwrap()
+                    .to_str()
+                    .unwrap(),
+                Path::new(&self.data_dir)
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap(),
             ])
             .output()
             .await?;
@@ -137,8 +141,13 @@ impl BackupEngine {
         let manifest_path = Path::new(&self.backup_dir).join(format!("{}.manifest.json", id));
         tokio::fs::write(&manifest_path, serde_json::to_string_pretty(&manifest)?).await?;
 
-        info!("BACKUP: Snapshot {} created | {} bytes -> {} bytes encrypted | checksum: {}",
-            id, manifest.size_bytes, encrypted_size, &manifest.checksum[..16]);
+        info!(
+            "BACKUP: Snapshot {} created | {} bytes -> {} bytes encrypted | checksum: {}",
+            id,
+            manifest.size_bytes,
+            encrypted_size,
+            &manifest.checksum[..16]
+        );
 
         // Step 6: Upload to S3 if enabled
         if self.s3_enabled {
@@ -155,10 +164,15 @@ impl BackupEngine {
 
     /// Restore from a backup archive
     pub async fn restore(&self, backup_id: &str) -> Result<String> {
-        let manifest_path = Path::new(&self.backup_dir).join(format!("{}.manifest.json", backup_id));
-        let manifest: BackupManifest = serde_json::from_slice(&tokio::fs::read(&manifest_path).await?)?;
+        let manifest_path =
+            Path::new(&self.backup_dir).join(format!("{}.manifest.json", backup_id));
+        let manifest: BackupManifest =
+            serde_json::from_slice(&tokio::fs::read(&manifest_path).await?)?;
 
-        info!("BACKUP: Restoring from {} (created {})", backup_id, manifest.created_at);
+        info!(
+            "BACKUP: Restoring from {} (created {})",
+            backup_id, manifest.created_at
+        );
 
         // Step 1: Read encrypted archive
         let encrypted_data = tokio::fs::read(&manifest.archive_path).await?;
@@ -168,7 +182,8 @@ impl BackupEngine {
         let decrypted = self.crypt.unseal(&encrypted_str)?;
 
         // Step 3: Write to temp file
-        let temp_path = Path::new(&self.backup_dir).join(format!("temp_restore_{}.tar.gz", backup_id));
+        let temp_path =
+            Path::new(&self.backup_dir).join(format!("temp_restore_{}.tar.gz", backup_id));
         tokio::fs::write(&temp_path, &decrypted).await?;
 
         // Step 4: Extract
@@ -177,7 +192,11 @@ impl BackupEngine {
                 "-xzf",
                 temp_path.to_str().unwrap(),
                 "-C",
-                Path::new(&self.data_dir).parent().unwrap().to_str().unwrap(),
+                Path::new(&self.data_dir)
+                    .parent()
+                    .unwrap()
+                    .to_str()
+                    .unwrap(),
             ])
             .output()
             .await?;
@@ -189,7 +208,10 @@ impl BackupEngine {
         }
 
         info!("BACKUP: Restore from {} completed successfully", backup_id);
-        Ok(format!("Restored {} ({} bytes) from {}", backup_id, manifest.size_bytes, manifest.created_at))
+        Ok(format!(
+            "Restored {} ({} bytes) from {}",
+            backup_id, manifest.size_bytes, manifest.created_at
+        ))
     }
 
     /// List all available backups
@@ -219,7 +241,8 @@ impl BackupEngine {
         for manifest in self.list_backups()? {
             if manifest.created_at < cutoff {
                 let archive = Path::new(&manifest.archive_path);
-                let manifest_file = Path::new(&self.backup_dir).join(format!("{}.manifest.json", manifest.id));
+                let manifest_file =
+                    Path::new(&self.backup_dir).join(format!("{}.manifest.json", manifest.id));
 
                 if archive.exists() {
                     tokio::fs::remove_file(&archive).await?;
@@ -228,7 +251,10 @@ impl BackupEngine {
                     tokio::fs::remove_file(&manifest_file).await?;
                 }
 
-                info!("BACKUP: Purged old backup {} (retention expired)", manifest.id);
+                info!(
+                    "BACKUP: Purged old backup {} (retention expired)",
+                    manifest.id
+                );
                 removed += 1;
             }
         }
@@ -238,8 +264,10 @@ impl BackupEngine {
 
     /// Verify backup integrity
     pub async fn verify_backup(&self, backup_id: &str) -> Result<bool> {
-        let manifest_path = Path::new(&self.backup_dir).join(format!("{}.manifest.json", backup_id));
-        let manifest: BackupManifest = serde_json::from_slice(&tokio::fs::read(&manifest_path).await?)?;
+        let manifest_path =
+            Path::new(&self.backup_dir).join(format!("{}.manifest.json", backup_id));
+        let manifest: BackupManifest =
+            serde_json::from_slice(&tokio::fs::read(&manifest_path).await?)?;
 
         let current_checksum = Self::sha256_file(Path::new(&manifest.archive_path))?;
         let valid = current_checksum == manifest.checksum;
@@ -247,7 +275,10 @@ impl BackupEngine {
         if valid {
             info!("BACKUP: Integrity verified for {}", backup_id);
         } else {
-            error!("BACKUP: INTEGRITY FAILURE for {}! Expected {}, got {}", backup_id, manifest.checksum, current_checksum);
+            error!(
+                "BACKUP: INTEGRITY FAILURE for {}! Expected {}, got {}",
+                backup_id, manifest.checksum, current_checksum
+            );
         }
 
         Ok(valid)
@@ -269,7 +300,11 @@ impl BackupEngine {
             if output.status.success() {
                 info!("BACKUP: S3 upload complete for {}", id);
             } else {
-                warn!("BACKUP: S3 upload failed for {}: {}", id, String::from_utf8_lossy(&output.stderr));
+                warn!(
+                    "BACKUP: S3 upload failed for {}: {}",
+                    id,
+                    String::from_utf8_lossy(&output.stderr)
+                );
             }
         }
         Ok(())
@@ -285,7 +320,7 @@ impl BackupEngine {
     }
 
     fn sha256_file(path: &Path) -> Result<String> {
-        use sha2::{Sha256, Digest};
+        use sha2::{Digest, Sha256};
         let data = fs::read(path)?;
         let mut hasher = Sha256::new();
         hasher.update(&data);

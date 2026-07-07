@@ -2,8 +2,7 @@ use crate::config::Config;
 use crate::hypergraph_cortex::{Finding, HypergraphCortex};
 use crate::pos_audit::{PosAudit, PosAuditSection};
 use crate::report_generator::{
-    EngagementPackOptions, EngagementPackResult, ProbabilitySummary, ReportGenerator,
-    ServiceTier,
+    EngagementPackOptions, EngagementPackResult, ProbabilitySummary, ReportGenerator, ServiceTier,
 };
 
 pub struct AuditCompleteEvent<'a> {
@@ -184,14 +183,42 @@ mod tests {
         DominantBranchSummary, ProbabilitySeedSummary, ProbabilityVeinSummary,
     };
 
+    fn agent_debug_log(hypothesis_id: &str, location: &str, message: &str, data: &str) {
+        // #region agent log
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/home/ko-terminal/Projects/BIOTEKENGINEversion1.2/biotekengine_unified/.cursor/debug-600ddd.log")
+        {
+            use std::io::Write;
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            let _ = writeln!(
+                f,
+                r#"{{"sessionId":"600ddd","hypothesisId":"{hypothesis_id}","location":"{location}","message":"{message}","data":{data},"timestamp":{ts},"runId":"pre-fix"}}"#
+            );
+        }
+        // #endregion
+    }
+
     fn test_config() -> Config {
+        let data_dir = format!(".biotekengine/test_cortex_{}", uuid::Uuid::new_v4());
+        agent_debug_log(
+            "A",
+            "scribe.rs:test_config",
+            "unique cortex test dir",
+            &format!(
+                r#"{{"data_dir":"{data_dir}","thread_id":"{:?}"}}"#,
+                std::thread::current().id()
+            ),
+        );
         Config {
             genesis: crate::config::GenesisConfig {
                 introspection_interval: 60,
             },
-            cortex: crate::config::CortexConfig {
-                data_dir: ".biotekengine/test_cortex".to_string(),
-            },
+            cortex: crate::config::CortexConfig { data_dir },
             ai: crate::config::AIConfig {
                 ollama_url: "http://localhost:11434".to_string(),
                 model_name: "test-model".to_string(),
@@ -267,7 +294,10 @@ mod tests {
             payload["probability_summary_path"],
             "/tmp/reports/e1/probability_summary.json"
         );
-        assert_eq!(payload["probability_summary"]["top_veins"][0]["id"], "vein-1");
+        assert_eq!(
+            payload["probability_summary"]["top_veins"][0]["id"],
+            "vein-1"
+        );
         assert_eq!(
             payload["probability_summary"]["prospect_timing_hint"],
             "Engage within 48 hours"
@@ -321,7 +351,10 @@ mod tests {
         assert!(pack.probability_summary.is_some());
         let ws = engagement_pack_ws_payload(&pack);
         assert!(ws.get("probability_summary").is_some());
-        assert_eq!(ws["probability_summary"]["top_veins"][0]["vein_type"], "TemporalGap");
+        assert_eq!(
+            ws["probability_summary"]["top_veins"][0]["vein_type"],
+            "TemporalGap"
+        );
         let outlook = std::fs::read_to_string(pack.probability_outlook_path.as_ref().unwrap())
             .expect("read outlook");
         assert!(outlook.contains("TemporalGap"));

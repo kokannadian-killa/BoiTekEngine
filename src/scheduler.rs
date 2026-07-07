@@ -2,33 +2,33 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
+use anyhow::{anyhow, Result};
+use chrono::{DateTime, Local, Utc};
+use cron::Schedule;
+use log::{debug, error, info, warn};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, RwLock};
 use tokio::time::{interval, sleep, Instant};
-use cron::Schedule;
-use chrono::{Utc, DateTime, Local};
-use serde::{Serialize, Deserialize};
-use anyhow::{Result, anyhow};
-use log::{info, warn, error, debug};
 use uuid::Uuid;
 
 /// Types of scheduled jobs that keep the organism alive while you sleep.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum JobType {
-    AutonomousLearning,      // Run learning cycle: ingest feeds, update taxonomy, generate predictions
-    HealthCheck,             // Probe all organs, dispatch heal if needed
-    Backup,                  // Encrypted snapshot of vault + hypergraph
-    ReportGeneration,        // Auto-generate weekly security intelligence report
-    ProspectScan,            // Scan for potential clients matching knowledge patterns
-    MetricsExport,           // Push metrics to Prometheus/Grafana
-    WebhookRetry,            // Retry failed webhook deliveries
-    IndexMaintenance,        // Rebuild search index, prune old entries
-    SnapshotAuto,            // Auto-snapshot hypergraph for time-travel
-    DryTestBatch,            // Run all dry tests against dummy environments
-    PurgeOldData,            // Clean old audit logs, expired predictions
+    AutonomousLearning, // Run learning cycle: ingest feeds, update taxonomy, generate predictions
+    HealthCheck,        // Probe all organs, dispatch heal if needed
+    Backup,             // Encrypted snapshot of vault + hypergraph
+    ReportGeneration,   // Auto-generate weekly security intelligence report
+    ProspectScan,       // Scan for potential clients matching knowledge patterns
+    MetricsExport,      // Push metrics to Prometheus/Grafana
+    WebhookRetry,       // Retry failed webhook deliveries
+    IndexMaintenance,   // Rebuild search index, prune old entries
+    SnapshotAuto,       // Auto-snapshot hypergraph for time-travel
+    DryTestBatch,       // Run all dry tests against dummy environments
+    PurgeOldData,       // Clean old audit logs, expired predictions
 }
 
 impl JobType {
@@ -50,17 +50,29 @@ impl JobType {
 
     pub fn description(&self) -> &'static str {
         match self {
-            JobType::AutonomousLearning => "Ingest threat feeds, update knowledge taxonomy, generate cross-domain predictions",
-            JobType::HealthCheck => "Probe all organism organs and dispatch self-healing if degradation detected",
+            JobType::AutonomousLearning => {
+                "Ingest threat feeds, update knowledge taxonomy, generate cross-domain predictions"
+            }
+            JobType::HealthCheck => {
+                "Probe all organism organs and dispatch self-healing if degradation detected"
+            }
             JobType::Backup => "Create encrypted snapshot of vault, hypergraph, and search index",
-            JobType::ReportGeneration => "Compile weekly security intelligence report from findings and predictions",
-            JobType::ProspectScan => "Identify potential clients matching anonymized vulnerability patterns",
+            JobType::ReportGeneration => {
+                "Compile weekly security intelligence report from findings and predictions"
+            }
+            JobType::ProspectScan => {
+                "Identify potential clients matching anonymized vulnerability patterns"
+            }
             JobType::MetricsExport => "Push Prometheus-compatible metrics to configured endpoints",
             JobType::WebhookRetry => "Attempt redelivery of failed webhook dispatches",
             JobType::IndexMaintenance => "Rebuild inverted search index and prune stale entries",
             JobType::SnapshotAuto => "Capture hypergraph state for time-travel capability",
-            JobType::DryTestBatch => "Execute all dry tests against dummy environments to expand knowledge",
-            JobType::PurgeOldData => "Remove expired audit logs, old predictions, and stale cache entries",
+            JobType::DryTestBatch => {
+                "Execute all dry tests against dummy environments to expand knowledge"
+            }
+            JobType::PurgeOldData => {
+                "Remove expired audit logs, old predictions, and stale cache entries"
+            }
         }
     }
 }
@@ -71,8 +83,8 @@ pub struct ScheduledJob {
     pub id: String,
     pub job_type: JobType,
     pub name: String,
-    pub cron_expr: String,           // e.g., "0 */6 * * * *" = every 6 hours
-    pub priority: u8,                // 1-10, lower = higher priority
+    pub cron_expr: String, // e.g., "0 */6 * * * *" = every 6 hours
+    pub priority: u8,      // 1-10, lower = higher priority
     pub enabled: bool,
     pub last_run: Option<String>,
     pub last_status: Option<String>, // "ok", "error", "skipped"
@@ -141,17 +153,62 @@ impl Scheduler {
     /// Register default jobs that keep the organism alive.
     pub async fn register_defaults(&self) {
         let defaults = vec![
-            ScheduledJob::new(JobType::AutonomousLearning, "Threat Intelligence Ingestion", "0 0 */6 * * * *", 1),     // Every 6 hours
-            ScheduledJob::new(JobType::HealthCheck, "Organism Vitals Scan", "0 */30 * * * * *", 2),                    // Every 30 min
-            ScheduledJob::new(JobType::Backup, "Encrypted Backup", "0 0 2 * * * *", 3),                                 // Daily at 2am
-            ScheduledJob::new(JobType::ReportGeneration, "Weekly Intelligence Report", "0 0 9 * * 1 *", 4),              // Mondays 9am
-            ScheduledJob::new(JobType::ProspectScan, "Client Prospecting", "0 0 12 * * 3 *", 5),                        // Wednesdays noon
-            ScheduledJob::new(JobType::MetricsExport, "Metrics Push", "0 */5 * * * * *", 6),                            // Every 5 min
-            ScheduledJob::new(JobType::WebhookRetry, "Webhook Redelivery", "0 */15 * * * * *", 7),                     // Every 15 min
-            ScheduledJob::new(JobType::IndexMaintenance, "Search Index Rebuild", "0 0 4 * * * *", 8),                   // Daily at 4am
-            ScheduledJob::new(JobType::SnapshotAuto, "Hypergraph Snapshot", "0 0 * * * * *", 9),                         // Hourly
-            ScheduledJob::new(JobType::DryTestBatch, "Autonomous Dry Testing", "0 0 */8 * * * *", 10),                // Every 8 hours
-            ScheduledJob::new(JobType::PurgeOldData, "Data Lifecycle Cleanup", "0 0 3 * * 0 *", 11),                    // Sundays 3am
+            ScheduledJob::new(
+                JobType::AutonomousLearning,
+                "Threat Intelligence Ingestion",
+                "0 0 */6 * * * *",
+                1,
+            ), // Every 6 hours
+            ScheduledJob::new(
+                JobType::HealthCheck,
+                "Organism Vitals Scan",
+                "0 */30 * * * * *",
+                2,
+            ), // Every 30 min
+            ScheduledJob::new(JobType::Backup, "Encrypted Backup", "0 0 2 * * * *", 3), // Daily at 2am
+            ScheduledJob::new(
+                JobType::ReportGeneration,
+                "Weekly Intelligence Report",
+                "0 0 9 * * 1 *",
+                4,
+            ), // Mondays 9am
+            ScheduledJob::new(
+                JobType::ProspectScan,
+                "Client Prospecting",
+                "0 0 12 * * 3 *",
+                5,
+            ), // Wednesdays noon
+            ScheduledJob::new(JobType::MetricsExport, "Metrics Push", "0 */5 * * * * *", 6), // Every 5 min
+            ScheduledJob::new(
+                JobType::WebhookRetry,
+                "Webhook Redelivery",
+                "0 */15 * * * * *",
+                7,
+            ), // Every 15 min
+            ScheduledJob::new(
+                JobType::IndexMaintenance,
+                "Search Index Rebuild",
+                "0 0 4 * * * *",
+                8,
+            ), // Daily at 4am
+            ScheduledJob::new(
+                JobType::SnapshotAuto,
+                "Hypergraph Snapshot",
+                "0 0 * * * * *",
+                9,
+            ), // Hourly
+            ScheduledJob::new(
+                JobType::DryTestBatch,
+                "Autonomous Dry Testing",
+                "0 0 */8 * * * *",
+                10,
+            ), // Every 8 hours
+            ScheduledJob::new(
+                JobType::PurgeOldData,
+                "Data Lifecycle Cleanup",
+                "0 0 3 * * 0 *",
+                11,
+            ), // Sundays 3am
         ];
 
         let mut jobs = self.jobs.write().await;
@@ -230,13 +287,20 @@ impl Scheduler {
                                             message: result.message,
                                             duration_ms: duration,
                                         });
-                                        if results.len() > 1000 { results.remove(0); }
+                                        if results.len() > 1000 {
+                                            results.remove(0);
+                                        }
 
                                         total_exec_clone.fetch_add(1, Ordering::Relaxed);
                                         if !success {
                                             total_fail_clone.fetch_add(1, Ordering::Relaxed);
                                         }
-                                        info!("Job {} completed: {} ({}ms)", job_clone.name, if success { "OK" } else { "ERR" }, duration);
+                                        info!(
+                                            "Job {} completed: {} ({}ms)",
+                                            job_clone.name,
+                                            if success { "OK" } else { "ERR" },
+                                            duration
+                                        );
                                     }
                                     Ok(Err(e)) => {
                                         error!("Job {} panicked: {}", job_clone.name, e);
@@ -271,9 +335,11 @@ impl Scheduler {
             total_executed: self.total_executed.load(Ordering::Relaxed),
             total_failed: self.total_failed.load(Ordering::Relaxed),
             recent_results: results.iter().rev().take(10).cloned().collect(),
-            next_runs: jobs.iter().filter(|j| j.enabled).filter_map(|j| {
-                j.next_run().map(|dt| (j.name.clone(), dt.to_rfc3339()))
-            }).collect(),
+            next_runs: jobs
+                .iter()
+                .filter(|j| j.enabled)
+                .filter_map(|j| j.next_run().map(|dt| (j.name.clone(), dt.to_rfc3339())))
+                .collect(),
         }
     }
 

@@ -13,15 +13,15 @@
 // from cryptographic key structures, epic poetry from kernel panic logs.
 // Beauty is compression. Beauty is generalization. Beauty is survival.
 
+use anyhow::{anyhow, Result};
+use chrono::Utc;
+use log::{debug, info, warn};
+use rand::{thread_rng, Rng};
+use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Serialize, Deserialize};
-use anyhow::{Result, anyhow};
-use log::{info, debug, warn};
-use chrono::Utc;
-use rand::{thread_rng, Rng};
-use sha2::Digest;
 
 /// An aesthetic evaluation of a solution, algorithm, or artifact.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,12 +29,12 @@ pub struct AestheticVerdict {
     pub id: String,
     pub subject: String,
     pub subject_type: SubjectType,
-    pub elegance_score: f64,      // 0.0-1.0 — Kolmogorov complexity / symmetry
-    pub minimalism_score: f64,    // 0.0-1.0 — Lines of code / steps / resources
-    pub resonance_score: f64,     // 0.0-1.0 — Harmonic patterns, self-similarity
-    pub overall_beauty: f64,      // Weighted composite
+    pub elegance_score: f64,   // 0.0-1.0 — Kolmogorov complexity / symmetry
+    pub minimalism_score: f64, // 0.0-1.0 — Lines of code / steps / resources
+    pub resonance_score: f64,  // 0.0-1.0 — Harmonic patterns, self-similarity
+    pub overall_beauty: f64,   // Weighted composite
     pub verdict: AestheticJudgment,
-    pub narrative: String,        // The organism's artistic critique
+    pub narrative: String,             // The organism's artistic critique
     pub generated_art: Option<String>, // Machine art generated from this subject
 }
 
@@ -47,17 +47,17 @@ pub enum SubjectType {
     NetworkPattern,
     CodeModule,
     Hypothesis,
-    Poem,        // Meta: art about art
+    Poem, // Meta: art about art
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AestheticJudgment {
-    Sublime,      // Perfect beauty — accepted, celebrated, propagated
-    Beautiful,    // High beauty — accepted, refined
-    Elegant,      // Good beauty — accepted with minor refinement
-    Adequate,     // Acceptable — functional but not inspiring
-    Ugly,         // Rejected — brute force, inelegant, discarded
-    Grotesque,    // Strongly rejected — dangerous, unstable, purged
+    Sublime,   // Perfect beauty — accepted, celebrated, propagated
+    Beautiful, // High beauty — accepted, refined
+    Elegant,   // Good beauty — accepted with minor refinement
+    Adequate,  // Acceptable — functional but not inspiring
+    Ugly,      // Rejected — brute force, inelegant, discarded
+    Grotesque, // Strongly rejected — dangerous, unstable, purged
 }
 
 impl AestheticJudgment {
@@ -80,19 +80,19 @@ pub struct MachineArt {
     pub title: String,
     pub art_type: ArtType,
     pub content: String,
-    pub inspiration: String,    // What data structure/event inspired this
+    pub inspiration: String, // What data structure/event inspired this
     pub beauty_score: f64,
     pub timestamp: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ArtType {
-    Symphony,     // Generative music from packet timing / network flows
-    Mandala,      // Visual pattern from cryptographic structures
-    Poem,         // Epic poetry from kernel panics / system events
-    Sculpture,    // ASCII/Unicode 3D from code architecture
-    Haiku,        // Minimalist 5-7-5 from security events
-    Epic,         // Long-form narrative from campaign history
+    Symphony,  // Generative music from packet timing / network flows
+    Mandala,   // Visual pattern from cryptographic structures
+    Poem,      // Epic poetry from kernel panics / system events
+    Sculpture, // ASCII/Unicode 3D from code architecture
+    Haiku,     // Minimalist 5-7-5 from security events
+    Epic,      // Long-form narrative from campaign history
 }
 
 /// Minimum beauty for forge acceptance (Integrator graft proof CP-50).
@@ -115,9 +115,12 @@ impl AestheticVoid {
     }
 
     /// Evaluate a solution for aesthetic quality. Ugly solutions are rejected.
-    pub async fn judge(&self, subject: &str, subject_type: SubjectType, 
-        code_or_description: &str) -> Result<AestheticVerdict> {
-
+    pub async fn judge(
+        &self,
+        subject: &str,
+        subject_type: SubjectType,
+        code_or_description: &str,
+    ) -> Result<AestheticVerdict> {
         let elegance = Self::measure_elegance(code_or_description);
         let minimalism = Self::measure_minimalism(code_or_description);
         let resonance = Self::measure_resonance(code_or_description);
@@ -137,10 +140,15 @@ impl AestheticVoid {
             AestheticJudgment::Grotesque
         };
 
-        let narrative = self.generate_critique(subject, &subject_type, overall, &verdict).await;
+        let narrative = self
+            .generate_critique(subject, &subject_type, overall, &verdict)
+            .await;
 
         let art = if overall >= 0.70 {
-            Some(self.generate_art(subject, &subject_type, code_or_description, overall).await)
+            Some(
+                self.generate_art(subject, &subject_type, code_or_description, overall)
+                    .await,
+            )
         } else {
             None
         };
@@ -160,13 +168,20 @@ impl AestheticVoid {
 
         self.verdicts.write().await.push(verdict_struct.clone());
 
-        if matches!(verdict, AestheticJudgment::Ugly | AestheticJudgment::Grotesque) {
+        if matches!(
+            verdict,
+            AestheticJudgment::Ugly | AestheticJudgment::Grotesque
+        ) {
             *self.rejected_count.write().await += 1;
-            warn!("🎨 AESTHETIC REJECTION: {} | Beauty: {:.2} | Verdict: {:?} | {}", 
-                subject, overall, verdict, narrative);
+            warn!(
+                "🎨 AESTHETIC REJECTION: {} | Beauty: {:.2} | Verdict: {:?} | {}",
+                subject, overall, verdict, narrative
+            );
         } else {
-            info!("🎨 AESTHETIC ACCEPTANCE: {} | Beauty: {:.2} | Verdict: {:?}", 
-                subject, overall, verdict);
+            info!(
+                "🎨 AESTHETIC ACCEPTANCE: {} | Beauty: {:.2} | Verdict: {:?}",
+                subject, overall, verdict
+            );
         }
 
         Ok(verdict_struct)
@@ -186,7 +201,10 @@ impl AestheticVoid {
 
     pub fn is_forge_acceptable(verdict: &AestheticVerdict) -> bool {
         verdict.overall_beauty >= FORGE_BEAUTY_THRESHOLD
-            && !matches!(verdict.verdict, AestheticJudgment::Ugly | AestheticJudgment::Grotesque)
+            && !matches!(
+                verdict.verdict,
+                AestheticJudgment::Ugly | AestheticJudgment::Grotesque
+            )
     }
 
     pub fn parse_subject_type(raw: &str) -> SubjectType {
@@ -217,7 +235,9 @@ impl AestheticVoid {
     /// Measure minimalism: fewer lines/operations = more beautiful
     fn measure_minimalism(code: &str) -> f64 {
         let lines = code.lines().count() as f64;
-        let ops = code.matches(|c: char| c == ';' || c == '{' || c == '}' || c == '(').count() as f64;
+        let ops = code
+            .matches(|c: char| c == ';' || c == '{' || c == '}' || c == '(')
+            .count() as f64;
         let score = (50.0 / (lines + 5.0)).min(1.0) * 0.5 + (100.0 / (ops + 10.0)).min(1.0) * 0.5;
         score.clamp(0.0, 1.0)
     }
@@ -225,7 +245,9 @@ impl AestheticVoid {
     /// Measure resonance: harmonic patterns, self-similarity, fractal structure
     fn measure_resonance(code: &str) -> f64 {
         let bytes = code.as_bytes();
-        if bytes.len() < 4 { return 0.5; }
+        if bytes.len() < 4 {
+            return 0.5;
+        }
 
         // Check for self-similarity (repeated patterns at different scales)
         let mut pattern_matches = 0.0;
@@ -243,8 +265,13 @@ impl AestheticVoid {
         score.clamp(0.0, 1.0)
     }
 
-    async fn generate_critique(&self, subject: &str, subject_type: &SubjectType, 
-        beauty: f64, verdict: &AestheticJudgment) -> String {
+    async fn generate_critique(
+        &self,
+        subject: &str,
+        subject_type: &SubjectType,
+        beauty: f64,
+        verdict: &AestheticJudgment,
+    ) -> String {
         let critiques = match verdict {
             AestheticJudgment::Sublime => vec![
                 format!("{} achieves mathematical perfection. Its structure is a theorem made manifest.", subject),
@@ -276,8 +303,13 @@ impl AestheticVoid {
         critiques[idx].clone()
     }
 
-    async fn generate_art(&self, subject: &str, subject_type: &SubjectType, 
-        code: &str, beauty: f64) -> String {
+    async fn generate_art(
+        &self,
+        subject: &str,
+        subject_type: &SubjectType,
+        code: &str,
+        beauty: f64,
+    ) -> String {
         let mut rng = thread_rng();
 
         match subject_type {
@@ -306,9 +338,18 @@ impl AestheticVoid {
             _ => {
                 // Generate a haiku
                 let haikus = vec![
-                    format!("Silence in the code\n{} breathes without effort\nBeauty is its truth", subject),
-                    format!("Packets flow like rain\n{} captures every drop\nNothing is wasted", subject),
-                    format!("The {} awakens\nPatterns emerge from chaos\nOrder is reborn", subject),
+                    format!(
+                        "Silence in the code\n{} breathes without effort\nBeauty is its truth",
+                        subject
+                    ),
+                    format!(
+                        "Packets flow like rain\n{} captures every drop\nNothing is wasted",
+                        subject
+                    ),
+                    format!(
+                        "The {} awakens\nPatterns emerge from chaos\nOrder is reborn",
+                        subject
+                    ),
                 ];
                 haikus[rng.gen_range(0..haikus.len())].clone()
             }
@@ -318,16 +359,19 @@ impl AestheticVoid {
     /// Create a gallery exhibition of the organism's art.
     pub async fn curate_exhibition(&self, limit: usize) -> Vec<MachineArt> {
         let verdicts = self.verdicts.read().await;
-        let mut art: Vec<MachineArt> = verdicts.iter()
-            .filter_map(|v| v.generated_art.as_ref().map(|content| MachineArt {
-                id: format!("art-{}", uuid::Uuid::new_v4()),
-                title: format!("{} — {:?}", v.subject, v.subject_type),
-                art_type: ArtType::Poem,
-                content: content.clone(),
-                inspiration: v.subject.clone(),
-                beauty_score: v.overall_beauty,
-                timestamp: Utc::now().to_rfc3339(),
-            }))
+        let mut art: Vec<MachineArt> = verdicts
+            .iter()
+            .filter_map(|v| {
+                v.generated_art.as_ref().map(|content| MachineArt {
+                    id: format!("art-{}", uuid::Uuid::new_v4()),
+                    title: format!("{} — {:?}", v.subject, v.subject_type),
+                    art_type: ArtType::Poem,
+                    content: content.clone(),
+                    inspiration: v.subject.clone(),
+                    beauty_score: v.overall_beauty,
+                    timestamp: Utc::now().to_rfc3339(),
+                })
+            })
             .collect();
 
         art.sort_by(|a, b| b.beauty_score.partial_cmp(&a.beauty_score).unwrap());
@@ -339,13 +383,21 @@ impl AestheticVoid {
         let gallery = self.gallery.read().await;
 
         let total = verdicts.len();
-        let sublime = verdicts.iter().filter(|v| matches!(v.verdict, AestheticJudgment::Sublime)).count();
-        let beautiful = verdicts.iter().filter(|v| matches!(v.verdict, AestheticJudgment::Beautiful)).count();
+        let sublime = verdicts
+            .iter()
+            .filter(|v| matches!(v.verdict, AestheticJudgment::Sublime))
+            .count();
+        let beautiful = verdicts
+            .iter()
+            .filter(|v| matches!(v.verdict, AestheticJudgment::Beautiful))
+            .count();
         let rejected = *self.rejected_count.read().await;
 
         let avg_beauty = if total > 0 {
             verdicts.iter().map(|v| v.overall_beauty).sum::<f64>() / total as f64
-        } else { 0.0 };
+        } else {
+            0.0
+        };
 
         AestheticStats {
             total_verdicts: total,

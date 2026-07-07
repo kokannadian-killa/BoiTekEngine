@@ -8,7 +8,9 @@ pub struct QuantumML {
 
 impl QuantumML {
     pub fn new(_config: &Config) -> Self {
-        QuantumML { entropy_threshold: 0.15 }
+        QuantumML {
+            entropy_threshold: 0.15,
+        }
     }
     pub fn filter_prediction(&self, pred: &Prediction) -> Prediction {
         pred.clone()

@@ -3,15 +3,15 @@
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
 use crate::config::Config;
+use anyhow::Result;
+use chrono::{DateTime, Utc};
+use log::{debug, info, warn};
 use petgraph::graph::{Graph, NodeIndex};
 use petgraph::Direction;
-use serde::{Serialize, Deserialize};
-use chrono::{DateTime, Utc};
-use uuid::Uuid;
-use anyhow::Result;
-use log::{info, warn, debug};
+use serde::{Deserialize, Serialize};
 use sled::Db;
 use std::collections::HashMap;
+use uuid::Uuid;
 
 /// The Hypergraph Cortex is the organism's memory.
 /// Every node, every edge, every finding, every prediction is persisted to sled.
@@ -56,7 +56,11 @@ pub enum CortexNode {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Severity {
-    Critical, High, Medium, Low, Info,
+    Critical,
+    High,
+    Medium,
+    Low,
+    Info,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,7 +118,12 @@ impl HypergraphCortex {
         // Load persisted graph from sled
         cortex.load_from_db()?;
 
-        info!("HYPERGRAPH CORTEX LOADED: {} nodes, {} edges from {}", cortex.graph.node_count(), cortex.graph.edge_count(), cortex.db_path);
+        info!(
+            "HYPERGRAPH CORTEX LOADED: {} nodes, {} edges from {}",
+            cortex.graph.node_count(),
+            cortex.graph.edge_count(),
+            cortex.db_path
+        );
 
         Ok(cortex)
     }
@@ -167,7 +176,9 @@ impl HypergraphCortex {
                     let from_id = parts[1];
                     let to_id = parts[2];
                     let edge: CortexEdge = serde_json::from_slice(&value)?;
-                    if let (Some(&from_idx), Some(&to_idx)) = (self.node_map.get(from_id), self.node_map.get(to_id)) {
+                    if let (Some(&from_idx), Some(&to_idx)) =
+                        (self.node_map.get(from_id), self.node_map.get(to_id))
+                    {
                         self.graph.add_edge(from_idx, to_idx, edge);
                     }
                 }
@@ -198,7 +209,10 @@ impl HypergraphCortex {
             self.persist_edge(&finding.id, &finding.target, &CortexEdge::Affects)?;
         }
 
-        debug!("Hypergraph: Added finding {} — {}", finding.id, finding.title);
+        debug!(
+            "Hypergraph: Added finding {} — {}",
+            finding.id, finding.title
+        );
         Ok(())
     }
 
@@ -221,11 +235,19 @@ impl HypergraphCortex {
             self.persist_edge(&prediction.id, &prediction.target, &CortexEdge::Predicts)?;
         }
 
-        debug!("Hypergraph: Added prediction {} — {}", prediction.id, prediction.technique);
+        debug!(
+            "Hypergraph: Added prediction {} — {}",
+            prediction.id, prediction.technique
+        );
         Ok(())
     }
 
-    pub fn add_asset(&mut self, name: &str, asset_type: &str, metadata: serde_json::Value) -> Result<String> {
+    pub fn add_asset(
+        &mut self,
+        name: &str,
+        asset_type: &str,
+        metadata: serde_json::Value,
+    ) -> Result<String> {
         let id = format!("asset-{}", Uuid::new_v4());
         let node = CortexNode::Asset {
             id: id.clone(),
@@ -245,7 +267,16 @@ impl HypergraphCortex {
     pub fn get_all_findings(&self) -> Vec<Finding> {
         let mut findings = Vec::new();
         for idx in self.graph.node_indices() {
-            if let CortexNode::Finding { id, severity, title, description, proof_of_concept, discovered_at, confidence } = &self.graph[idx] {
+            if let CortexNode::Finding {
+                id,
+                severity,
+                title,
+                description,
+                proof_of_concept,
+                discovered_at,
+                confidence,
+            } = &self.graph[idx]
+            {
                 // Find target by following Affects edge backwards
                 let mut target = "unknown".to_string();
                 for neighbor in self.graph.neighbors_directed(idx, Direction::Outgoing) {
@@ -273,7 +304,15 @@ impl HypergraphCortex {
     pub fn get_all_predictions(&self) -> Vec<Prediction> {
         let mut predictions = Vec::new();
         for idx in self.graph.node_indices() {
-            if let CortexNode::Prediction { id, target, description, confidence, predicted_at, technique } = &self.graph[idx] {
+            if let CortexNode::Prediction {
+                id,
+                target,
+                description,
+                confidence,
+                predicted_at,
+                technique,
+            } = &self.graph[idx]
+            {
                 predictions.push(Prediction {
                     id: id.clone(),
                     target: target.clone(),
@@ -291,20 +330,35 @@ impl HypergraphCortex {
     pub fn get_context_for_ai(&self, target: &str) -> String {
         let mut context = String::new();
         context.push_str(&format!("Hypergraph Context for {}:\n", target));
-        context.push_str(&format!("Total nodes: {} | Total edges: {}\n", self.graph.node_count(), self.graph.edge_count()));
+        context.push_str(&format!(
+            "Total nodes: {} | Total edges: {}\n",
+            self.graph.node_count(),
+            self.graph.edge_count()
+        ));
 
         // Find related findings
         let findings = self.get_all_findings();
-        let related: Vec<_> = findings.iter().filter(|f| f.target == target).take(10).collect();
+        let related: Vec<_> = findings
+            .iter()
+            .filter(|f| f.target == target)
+            .take(10)
+            .collect();
 
         if !related.is_empty() {
             context.push_str("\nRelated Findings:\n");
             for f in related {
-                context.push_str(&format!("- [{}] {} (confidence: {:.0}%)\n", 
+                context.push_str(&format!(
+                    "- [{}] {} (confidence: {:.0}%)\n",
                     match f.severity {
-                        Severity::Critical => "CRIT", Severity::High => "HIGH",
-                        Severity::Medium => "MED", Severity::Low => "LOW", Severity::Info => "INFO"
-                    }, f.title, f.confidence * 100.0));
+                        Severity::Critical => "CRIT",
+                        Severity::High => "HIGH",
+                        Severity::Medium => "MED",
+                        Severity::Low => "LOW",
+                        Severity::Info => "INFO",
+                    },
+                    f.title,
+                    f.confidence * 100.0
+                ));
             }
         }
 
@@ -312,12 +366,19 @@ impl HypergraphCortex {
         context
     }
 
-    pub fn node_count(&self) -> usize { self.graph.node_count() }
-    pub fn edge_count(&self) -> usize { self.graph.edge_count() }
+    pub fn node_count(&self) -> usize {
+        self.graph.node_count()
+    }
+    pub fn edge_count(&self) -> usize {
+        self.graph.edge_count()
+    }
 
     /// Export all nodes for time-travel snapshots.
     pub fn export_nodes(&self) -> Vec<CortexNode> {
-        self.graph.node_indices().map(|idx| self.graph[idx].clone()).collect()
+        self.graph
+            .node_indices()
+            .map(|idx| self.graph[idx].clone())
+            .collect()
     }
 
     /// Export all edges for time-travel snapshots.
@@ -346,13 +407,31 @@ impl HypergraphCortex {
         for idx in self.graph.node_indices() {
             let label = match &self.graph[idx] {
                 CortexNode::Asset { name, .. } => format!("Asset: {}", name),
-                CortexNode::Finding { title, severity, .. } => format!("Finding: [{}] {}", 
-                    match severity { Severity::Critical => "CRIT", Severity::High => "HIGH", Severity::Medium => "MED", Severity::Low => "LOW", Severity::Info => "INFO" }, title),
+                CortexNode::Finding {
+                    title, severity, ..
+                } => format!(
+                    "Finding: [{}] {}",
+                    match severity {
+                        Severity::Critical => "CRIT",
+                        Severity::High => "HIGH",
+                        Severity::Medium => "MED",
+                        Severity::Low => "LOW",
+                        Severity::Info => "INFO",
+                    },
+                    title
+                ),
                 CortexNode::Technique { name, .. } => format!("Technique: {}", name),
-                CortexNode::Mitigation { description, .. } => format!("Mitigation: {}", description.chars().take(30).collect::<String>()),
+                CortexNode::Mitigation { description, .. } => format!(
+                    "Mitigation: {}",
+                    description.chars().take(30).collect::<String>()
+                ),
                 CortexNode::Prediction { technique, .. } => format!("Prediction: {}", technique),
             };
-            dot.push_str(&format!("  \"{}\" [label=\"{}\"];\n", idx.index(), label.replace("\"", "\\\"")));
+            dot.push_str(&format!(
+                "  \"{}\" [label=\"{}\"];\n",
+                idx.index(),
+                label.replace("\"", "\\\"")
+            ));
         }
 
         for edge in self.graph.edge_indices() {
@@ -365,7 +444,12 @@ impl HypergraphCortex {
                 CortexEdge::SimilarTo => "similar_to",
                 CortexEdge::EvolvedFrom => "evolved_from",
             };
-            dot.push_str(&format!("  \"{}\" -> \"{}\" [label=\"{}\"];\n", from.index(), to.index(), label));
+            dot.push_str(&format!(
+                "  \"{}\" -> \"{}\" [label=\"{}\"];\n",
+                from.index(),
+                to.index(),
+                label
+            ));
         }
 
         dot.push_str("}\n");
@@ -374,7 +458,11 @@ impl HypergraphCortex {
 
     /// Backup the entire graph to a timestamped file
     pub fn backup(&self) -> Result<String> {
-        let backup_path = format!("{}/backup_{}.sled", self.db_path, Utc::now().format("%Y%m%d_%H%M%S"));
+        let backup_path = format!(
+            "{}/backup_{}.sled",
+            self.db_path,
+            Utc::now().format("%Y%m%d_%H%M%S")
+        );
         std::fs::create_dir_all(&backup_path)?;
         let backup_db = sled::open(&backup_path)?;
 

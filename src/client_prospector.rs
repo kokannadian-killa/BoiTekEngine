@@ -148,7 +148,11 @@ impl ClientProspector {
 
 fn ranked_to_prospect(ranked: &RankedProspect) -> Prospect {
     Prospect {
-        name: format!("{} ({})", ranked.pattern, vein_type_label(&ranked.vein_type)),
+        name: format!(
+            "{} ({})",
+            ranked.pattern,
+            vein_type_label(&ranked.vein_type)
+        ),
         industry: industry_from_pattern(&ranked.pattern),
         match_reason: format!(
             "{} — evidence: {}",

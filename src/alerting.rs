@@ -2,28 +2,28 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
+use anyhow::{anyhow, Result};
+use chrono::Utc;
+use lettre::message::{Message, MultiPart, SinglePart};
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::AsyncSmtpTransport;
+use lettre::AsyncTransport;
+use lettre::Tokio1Executor;
+use log::{debug, error, info, warn};
+use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::RwLock;
-use tokio::time::{sleep, interval};
-use lettre::message::{Message, MultiPart, SinglePart};
-use lettre::transport::smtp::authentication::Credentials;
-use lettre::AsyncTransport;
-use lettre::AsyncSmtpTransport;
-use lettre::Tokio1Executor;
-use serde_json::json;
-use anyhow::{Result, anyhow};
-use log::{info, warn, error, debug};
-use chrono::Utc;
+use tokio::time::{interval, sleep};
 
 /// Severity levels for alerting. Critical = wake people up.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AlertSeverity {
-    Info,      // Daily digest, no urgency
-    Warning,   // Anomaly detected, investigate within 24h
-    Critical,  // Immediate response required — page the on-call
+    Info,     // Daily digest, no urgency
+    Warning,  // Anomaly detected, investigate within 24h
+    Critical, // Immediate response required — page the on-call
 }
 
 impl AlertSeverity {
@@ -90,7 +90,7 @@ pub struct SmtpConfig {
 /// SMS configuration via generic HTTP API (Twilio-compatible).
 #[derive(Debug, Clone)]
 pub struct SmsConfig {
-    pub api_url: String,      // e.g., https://api.twilio.com/2010-04-01/Accounts/XXX/Messages.json
+    pub api_url: String, // e.g., https://api.twilio.com/2010-04-01/Accounts/XXX/Messages.json
     pub account_sid: String,
     pub auth_token: String,
     pub from_number: String,
@@ -155,7 +155,12 @@ impl AlertingSystem {
     /// Send an alert across all configured channels respecting severity thresholds.
     pub async fn send(&self, alert: Alert) -> Result<()> {
         // Rate limiting: check if identical alert was sent recently
-        let cache_key = format!("{}:{}:{}", alert.component, alert.severity.as_str(), alert.title);
+        let cache_key = format!(
+            "{}:{}:{}",
+            alert.component,
+            alert.severity.as_str(),
+            alert.title
+        );
         {
             let cache = self.rate_limit_cache.read().await;
             if let Some(last_sent) = cache.get(&cache_key) {
@@ -199,20 +204,28 @@ impl AlertingSystem {
         }
 
         if !errors.is_empty() {
-            self.failed_count.fetch_add(errors.len() as u64, Ordering::Relaxed);
+            self.failed_count
+                .fetch_add(errors.len() as u64, Ordering::Relaxed);
             return Err(anyhow!("Alert delivery failed: {}", errors.join(", ")));
         }
 
-        info!("Alert dispatched: [{}] {} — {}", alert.severity.as_str(), alert.component, alert.title);
+        info!(
+            "Alert dispatched: [{}] {} — {}",
+            alert.severity.as_str(),
+            alert.component,
+            alert.title
+        );
         Ok(())
     }
 
     fn should_send_email(&self, severity: &AlertSeverity) -> bool {
-        self.smtp_config.is_some() && self.severity_rank(severity) >= self.severity_rank(&self.routing.min_severity_email)
+        self.smtp_config.is_some()
+            && self.severity_rank(severity) >= self.severity_rank(&self.routing.min_severity_email)
     }
 
     fn should_send_sms(&self, severity: &AlertSeverity) -> bool {
-        self.sms_config.is_some() && self.severity_rank(severity) >= self.severity_rank(&self.routing.min_severity_sms)
+        self.sms_config.is_some()
+            && self.severity_rank(severity) >= self.severity_rank(&self.routing.min_severity_sms)
     }
 
     fn severity_rank(&self, severity: &AlertSeverity) -> u8 {
@@ -224,11 +237,21 @@ impl AlertingSystem {
     }
 
     async fn send_email(&self, alert: &Alert) -> Result<()> {
-        let cfg = self.smtp_config.as_ref().ok_or_else(|| anyhow!("SMTP not configured"))?;
+        let cfg = self
+            .smtp_config
+            .as_ref()
+            .ok_or_else(|| anyhow!("SMTP not configured"))?;
 
-        let subject = format!("{} [{}] {} — {}", alert.severity.emoji(), alert.severity.as_str(), alert.component, alert.title);
+        let subject = format!(
+            "{} [{}] {} — {}",
+            alert.severity.emoji(),
+            alert.severity.as_str(),
+            alert.component,
+            alert.title
+        );
 
-        let body_html = format!(r#"
+        let body_html = format!(
+            r#"
 <!DOCTYPE html>
 <html>
 <head><style>
@@ -273,8 +296,11 @@ This alert was generated automatically by the organism's nervous system.
             .subject(&subject)
             .multipart(
                 MultiPart::alternative()
-                    .singlepart(SinglePart::plain(format!("{}\n\n{}", alert.title, alert.body)))
-                    .singlepart(SinglePart::html(body_html))
+                    .singlepart(SinglePart::plain(format!(
+                        "{}\n\n{}",
+                        alert.title, alert.body
+                    )))
+                    .singlepart(SinglePart::html(body_html)),
             )?;
 
         let creds = Credentials::new(cfg.username.clone(), cfg.password.clone());
@@ -295,9 +321,13 @@ This alert was generated automatically by the organism's nervous system.
     }
 
     async fn send_sms(&self, alert: &Alert) -> Result<()> {
-        let cfg = self.sms_config.as_ref().ok_or_else(|| anyhow!("SMS not configured"))?;
+        let cfg = self
+            .sms_config
+            .as_ref()
+            .ok_or_else(|| anyhow!("SMS not configured"))?;
 
-        let body = format!("{} [{}] {}: {} — {}",
+        let body = format!(
+            "{} [{}] {}: {} — {}",
             alert.severity.emoji(),
             alert.severity.as_str(),
             alert.component,

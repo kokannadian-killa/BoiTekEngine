@@ -401,9 +401,7 @@ impl LabForge {
         let mut hooks = Vec::new();
         for lab in self.active_labs() {
             let template = self.templates.get(&lab.template_id);
-            let vectors = template
-                .map(|t| t.vuln_vectors.clone())
-                .unwrap_or_default();
+            let vectors = template.map(|t| t.vuln_vectors.clone()).unwrap_or_default();
             let intensity = ((lab.last_findings as f64 * 0.15) + (lab.dry_run_count as f64 * 0.05))
                 .min(1.0)
                 .max(0.1);
@@ -481,11 +479,7 @@ impl LabForge {
         self.nightly_last = Some(record.clone());
         self.persist_meta(NIGHTLY_LAST_KEY, &record)?;
         if let Some(registry) = &self.registry {
-            let key = format!(
-                "meta:nightly:{}:{}",
-                cycle_id,
-                record.phase.as_str()
-            );
+            let key = format!("meta:nightly:{}:{}", cycle_id, record.phase.as_str());
             registry.insert(key.as_bytes(), serde_json::to_vec(&record)?)?;
             registry.flush()?;
         }
@@ -529,10 +523,7 @@ impl LabForge {
         );
         self.kb_latest = Some(current.clone());
         self.persist_meta(KB_LATEST_KEY, &current)?;
-        let baseline = self
-            .kb_baseline
-            .clone()
-            .unwrap_or_else(|| current.clone());
+        let baseline = self.kb_baseline.clone().unwrap_or_else(|| current.clone());
         Ok(Self::compute_kb_delta(&baseline, &current))
     }
 
@@ -548,14 +539,16 @@ impl LabForge {
         cortex_nodes: usize,
         taxonomy_entries: usize,
     ) -> serde_json::Value {
-        let current = self.make_kb_snapshot(cortex_nodes, taxonomy_entries, self.nightly_active_cycle.clone());
-        let delta = self
-            .latest_kb_growth()
-            .or_else(|| {
-                self.kb_baseline
-                    .as_ref()
-                    .map(|baseline| Self::compute_kb_delta(baseline, &current))
-            });
+        let current = self.make_kb_snapshot(
+            cortex_nodes,
+            taxonomy_entries,
+            self.nightly_active_cycle.clone(),
+        );
+        let delta = self.latest_kb_growth().or_else(|| {
+            self.kb_baseline
+                .as_ref()
+                .map(|baseline| Self::compute_kb_delta(baseline, &current))
+        });
         serde_json::json!({
             "current": current,
             "baseline": self.kb_baseline,

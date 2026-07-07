@@ -6,16 +6,16 @@ use crate::actor_model::{BiomindActor, BiomindCommand, BiomindResponse};
 use crate::interaction_router::{InteractionRouter, InteractionSource};
 use crate::rate_limiter::RateLimiter;
 use anyhow::Result;
-use log::{info, warn, error, debug};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, Mutex};
-use tokio_tungstenite::accept_async;
 use futures::{SinkExt, StreamExt};
-use serde_json::{Value, json};
+use log::{debug, error, info, warn};
+use serde_json::{json, Value};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{broadcast, Mutex};
 use tokio::time::interval;
+use tokio_tungstenite::accept_async;
 
 /// The WebSocket server is a bridge between the GUI and the Biomind Actor.
 /// It does NOT hold a reference to Biomind. It sends commands via the Actor Handle.
@@ -54,7 +54,9 @@ impl WebSocketServer {
             let mut ticker = interval(Duration::from_secs(2));
             loop {
                 ticker.tick().await;
-                if let Ok(BiomindResponse::MetricsSnapshot(metrics)) = actor_clone.send(BiomindCommand::RequestMetrics).await {
+                if let Ok(BiomindResponse::MetricsSnapshot(metrics)) =
+                    actor_clone.send(BiomindCommand::RequestMetrics).await
+                {
                     let msg = json!({"type": "metrics", "data": metrics}).to_string();
                     let _ = actor_clone.broadcast_event(&msg);
                 }
@@ -67,7 +69,9 @@ impl WebSocketServer {
             let mut ticker = interval(Duration::from_secs(5));
             loop {
                 ticker.tick().await;
-                if let Ok(BiomindResponse::StateSnapshot(state)) = actor_clone2.send(BiomindCommand::RequestState).await {
+                if let Ok(BiomindResponse::StateSnapshot(state)) =
+                    actor_clone2.send(BiomindCommand::RequestState).await
+                {
                     let msg = json!({"type": "state", "data": state}).to_string();
                     let _ = actor_clone2.broadcast_event(&msg);
                 }
@@ -80,7 +84,9 @@ impl WebSocketServer {
             let mut ticker = interval(Duration::from_secs(1));
             loop {
                 ticker.tick().await;
-                if let Ok(BiomindResponse::HoloSnapshot(snap)) = actor_holo.send(BiomindCommand::RequestHolo).await {
+                if let Ok(BiomindResponse::HoloSnapshot(snap)) =
+                    actor_holo.send(BiomindCommand::RequestHolo).await
+                {
                     let msg = json!({"type": "holo_update", "data": snap}).to_string();
                     let _ = actor_holo.broadcast_event(&msg);
                 }
@@ -95,7 +101,9 @@ impl WebSocketServer {
             let rate_limiter = self.rate_limiter.clone();
 
             tokio::spawn(async move {
-                if let Err(e) = handle_connection(stream, peer_addr, actor, event_rx, rate_limiter).await {
+                if let Err(e) =
+                    handle_connection(stream, peer_addr, actor, event_rx, rate_limiter).await
+                {
                     warn!("WebSocket connection error from {}: {}", peer_addr, e);
                 }
             });
@@ -121,7 +129,8 @@ async fn handle_connection(
         "event_type": "System",
         "message": "BIOTEKENGINE WebSocket connected. Awaiting commands.",
         "timestamp": chrono::Utc::now().to_rfc3339()
-    }).to_string();
+    })
+    .to_string();
     ws_tx
         .lock()
         .await
@@ -143,7 +152,8 @@ async fn handle_connection(
                                 "event_type": "Info",
                                 "message": event,
                                 "timestamp": chrono::Utc::now().to_rfc3339()
-                            }).to_string()
+                            })
+                            .to_string()
                         }
                     } else {
                         json!({
@@ -151,7 +161,8 @@ async fn handle_connection(
                             "event_type": "Info",
                             "message": event,
                             "timestamp": chrono::Utc::now().to_rfc3339()
-                        }).to_string()
+                        })
+                        .to_string()
                     };
                     if ws_tx_events
                         .lock()
@@ -187,7 +198,8 @@ async fn handle_connection(
 
                 match serde_json::from_str::<Value>(&text) {
                     Ok(cmd_json) => {
-                        let cmd = InteractionRouter::from_json(InteractionSource::WebSocket, &cmd_json);
+                        let cmd =
+                            InteractionRouter::from_json(InteractionSource::WebSocket, &cmd_json);
                         match actor.send(cmd).await {
                             Ok(resp) => {
                                 let resp_json = InteractionRouter::format_response(&resp);

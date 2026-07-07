@@ -28,14 +28,17 @@ impl ToolsetRegistry {
     pub fn open(data_dir: &str) -> Result<Self> {
         let path = std::path::Path::new(data_dir).join("toolset");
         std::fs::create_dir_all(&path)?;
-        Ok(ToolsetRegistry { db: sled::open(path)? })
+        Ok(ToolsetRegistry {
+            db: sled::open(path)?,
+        })
     }
 
     pub fn register(&self, tool: &ForgedTool) -> Result<()> {
         let key = format!("tool:{}", tool.id);
         let value = serde_json::to_vec(tool)?;
         self.db.insert(key.as_bytes(), value)?;
-        self.db.insert(format!("name:{}", tool.name).as_bytes(), tool.id.as_bytes())?;
+        self.db
+            .insert(format!("name:{}", tool.name).as_bytes(), tool.id.as_bytes())?;
         self.db.flush()?;
         Ok(())
     }

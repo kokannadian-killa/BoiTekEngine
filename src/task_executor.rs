@@ -2,17 +2,17 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use crate::actor_model::{SwarmTask, TaskType, TaskResult};
+use crate::actor_model::{SwarmTask, TaskResult, TaskType};
 use crate::hypergraph_cortex::{Finding, Severity};
 use anyhow::Result;
 use chrono::Utc;
 use futures::future::join_all;
-use log::{info, warn, error, debug};
+use log::{debug, error, info, warn};
 use serde_json::json;
 use std::time::{Duration, Instant};
+use tokio::net::TcpStream;
 use tokio::process::Command;
 use tokio::time::timeout;
-use tokio::net::TcpStream;
 use uuid::Uuid;
 
 /// The TaskExecutor is the muscle of BIOTEKENGINE.
@@ -26,7 +26,10 @@ impl TaskExecutor {
         let start = Instant::now();
         let task_id = task.id.clone();
 
-        info!("SWARM EXECUTING [{}] {:?} against {}", task_id, task.task_type, task.target);
+        info!(
+            "SWARM EXECUTING [{}] {:?} against {}",
+            task_id, task.task_type, task.target
+        );
 
         let result = match task.task_type {
             TaskType::HttpProbe => HttpExecutor::execute(&task).await,
@@ -47,7 +50,12 @@ impl TaskExecutor {
         match result {
             Ok(mut task_result) => {
                 task_result.execution_time_ms = elapsed;
-                info!("SWARM SUCCESS [{}] in {}ms | {} findings", task_id, elapsed, task_result.findings.len());
+                info!(
+                    "SWARM SUCCESS [{}] in {}ms | {} findings",
+                    task_id,
+                    elapsed,
+                    task_result.findings.len()
+                );
                 task_result
             }
             Err(e) => {
@@ -93,15 +101,14 @@ impl HttpExecutor {
             format!("http://{}", task.target)
         };
 
-        let method = task.metadata.get("method")
+        let method = task
+            .metadata
+            .get("method")
             .and_then(|v| v.as_str())
             .unwrap_or("GET");
 
         let start = Instant::now();
-        let mut request = client.request(
-            reqwest::Method::from_bytes(method.as_bytes())?,
-            &url
-        );
+        let mut request = client.request(reqwest::Method::from_bytes(method.as_bytes())?, &url);
 
         // Add custom headers from payload
         if let Some(headers) = task.metadata.get("headers") {
@@ -149,7 +156,10 @@ impl HttpExecutor {
                         target: task.target.clone(),
                         severity: Severity::Info,
                         title: format!("Server header disclosed: {}", server_str),
-                        description: format!("The server header reveals the underlying technology: {}", server_str),
+                        description: format!(
+                            "The server header reveals the underlying technology: {}",
+                            server_str
+                        ),
                         proof_of_concept: format!("Server: {}", server_str),
                         discovered_at: Utc::now(),
                         confidence: 1.0,
@@ -175,7 +185,9 @@ impl HttpExecutor {
                         target: task.target.clone(),
                         severity: Severity::Medium,
                         title: "Missing Content-Security-Policy header".to_string(),
-                        description: "No CSP defined. XSS and injection attacks have fewer mitigations.".to_string(),
+                        description:
+                            "No CSP defined. XSS and injection attacks have fewer mitigations."
+                                .to_string(),
                         proof_of_concept: "Header not present in response".to_string(),
                         discovered_at: Utc::now(),
                         confidence: 1.0,
@@ -219,12 +231,17 @@ struct PortScanExecutor;
 impl PortScanExecutor {
     async fn execute(task: &SwarmTask) -> Result<TaskResult> {
         let target = task.target.clone();
-        let ports = task.metadata.get("ports")
+        let ports = task
+            .metadata
+            .get("ports")
             .and_then(|v| v.as_str())
             .unwrap_or("top100");
 
         let port_list = match ports {
-            "top100" => vec![21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 443, 445, 993, 995, 1723, 3306, 3389, 5432, 5900, 8080, 8443],
+            "top100" => vec![
+                21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 443, 445, 993, 995, 1723, 3306, 3389,
+                5432, 5900, 8080, 8443,
+            ],
             "top1000" => (1..1001).collect(),
             custom => custom.split(',').filter_map(|p| p.parse().ok()).collect(),
         };
@@ -246,7 +263,10 @@ impl PortScanExecutor {
                         target: target.clone(),
                         severity: Severity::Info,
                         title: format!("Open port: {} ({})", port, service),
-                        description: format!("TCP port {} is accepting connections on {}", port, target),
+                        description: format!(
+                            "TCP port {} is accepting connections on {}",
+                            port, target
+                        ),
                         proof_of_concept: format!("nmap -p{} {}", port, target),
                         discovered_at: Utc::now(),
                         confidence: 1.0,
@@ -262,8 +282,16 @@ impl PortScanExecutor {
                 target: target.clone(),
                 severity: Severity::Low,
                 title: format!("Port scan complete: {} open ports", open_ports.len()),
-                description: format!("Discovered {} open TCP ports on target {}", open_ports.len(), target),
-                proof_of_concept: open_ports.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", "),
+                description: format!(
+                    "Discovered {} open TCP ports on target {}",
+                    open_ports.len(),
+                    target
+                ),
+                proof_of_concept: open_ports
+                    .iter()
+                    .map(|p| p.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 discovered_at: Utc::now(),
                 confidence: 0.95,
             });
@@ -317,7 +345,9 @@ struct FingerprintExecutor;
 impl FingerprintExecutor {
     async fn execute(task: &SwarmTask) -> Result<TaskResult> {
         let target = task.target.clone();
-        let port = task.metadata.get("port")
+        let port = task
+            .metadata
+            .get("port")
             .and_then(|v| v.as_u64())
             .unwrap_or(80) as u16;
 
@@ -327,8 +357,8 @@ impl FingerprintExecutor {
 
         match timeout(Duration::from_secs(5), TcpStream::connect(&addr)).await {
             Ok(Ok(mut stream)) => {
-                use tokio::io::AsyncWriteExt;
                 use tokio::io::AsyncReadExt;
+                use tokio::io::AsyncWriteExt;
 
                 // Send HTTP HEAD request for banner
                 let probe = format!("HEAD / HTTP/1.0\r\nHost: {}\r\n\r\n", target);
@@ -348,7 +378,8 @@ impl FingerprintExecutor {
                                 target: target.clone(),
                                 severity: Severity::Info,
                                 title: format!("Apache HTTP Server detected: {}", version),
-                                description: "Apache web server identified via banner grab.".to_string(),
+                                description: "Apache web server identified via banner grab."
+                                    .to_string(),
                                 proof_of_concept: banner.to_string(),
                                 discovered_at: Utc::now(),
                                 confidence: 0.95,
@@ -362,7 +393,8 @@ impl FingerprintExecutor {
                                 target: target.clone(),
                                 severity: Severity::Info,
                                 title: format!("nginx detected: {}", version),
-                                description: "nginx web server identified via banner grab.".to_string(),
+                                description: "nginx web server identified via banner grab."
+                                    .to_string(),
                                 proof_of_concept: banner.to_string(),
                                 discovered_at: Utc::now(),
                                 confidence: 0.95,
@@ -388,7 +420,10 @@ impl FingerprintExecutor {
                 }
             }
             _ => {
-                stdout.push_str(&format!("Could not connect to {} for fingerprinting.", addr));
+                stdout.push_str(&format!(
+                    "Could not connect to {} for fingerprinting.",
+                    addr
+                ));
             }
         }
 
@@ -428,13 +463,12 @@ impl SshExecutor {
         info!("SSH EXECUTION: {} on {}", command, target);
 
         // Use sshpass or key-based auth via ssh command
-        let ssh_cmd = format!("ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 {} '{}'", target, command);
+        let ssh_cmd = format!(
+            "ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 {} '{}'",
+            target, command
+        );
 
-        let output = Command::new("sh")
-            .arg("-c")
-            .arg(&ssh_cmd)
-            .output()
-            .await?;
+        let output = Command::new("sh").arg("-c").arg(&ssh_cmd).output().await?;
 
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
@@ -449,7 +483,11 @@ impl SshExecutor {
                 target: target.clone(),
                 severity: Severity::Info,
                 title: "SSH command executed successfully".to_string(),
-                description: format!("Remote command completed on {}. Output length: {} bytes", target, stdout.len()),
+                description: format!(
+                    "Remote command completed on {}. Output length: {} bytes",
+                    target,
+                    stdout.len()
+                ),
                 proof_of_concept: command.clone(),
                 discovered_at: Utc::now(),
                 confidence: 1.0,
@@ -492,10 +530,7 @@ impl AdbExecutor {
         let mut findings = Vec::new();
 
         // Check if adb is available
-        let check = Command::new("adb")
-            .arg("version")
-            .output()
-            .await;
+        let check = Command::new("adb").arg("version").output().await;
 
         if check.is_err() {
             stdout.push_str("ADB not found in PATH. Install Android SDK platform-tools.");
@@ -546,7 +581,8 @@ impl AdbExecutor {
                 target: task.target.clone(),
                 severity: Severity::High,
                 title: "ADB root access detected".to_string(),
-                description: "The Android device appears to have root access enabled via ADB.".to_string(),
+                description: "The Android device appears to have root access enabled via ADB."
+                    .to_string(),
                 proof_of_concept: stdout.clone(),
                 discovered_at: Utc::now(),
                 confidence: 0.85,
@@ -579,16 +615,24 @@ impl ZebraExecutor {
         stdout.push_str("=== ZEBRA TC53/TC72 ENTERPRISE SCAN ===\n");
 
         // Check ADB connectivity first
-        let adb_check = Command::new("adb").args(&["shell", "getprop", "ro.product.manufacturer"]).output().await;
+        let adb_check = Command::new("adb")
+            .args(&["shell", "getprop", "ro.product.manufacturer"])
+            .output()
+            .await;
 
         match adb_check {
             Ok(output) => {
                 let manufacturer = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                if manufacturer.to_lowercase().contains("zebra") || manufacturer.to_lowercase().contains("symbol") {
+                if manufacturer.to_lowercase().contains("zebra")
+                    || manufacturer.to_lowercase().contains("symbol")
+                {
                     stdout.push_str(&format!("Zebra device detected: {}\n", manufacturer));
 
                     // Check MDM policies
-                    let mdm = Command::new("adb").args(&["shell", "dpm", "list-owners"]).output().await;
+                    let mdm = Command::new("adb")
+                        .args(&["shell", "dpm", "list-owners"])
+                        .output()
+                        .await;
                     if let Ok(m) = mdm {
                         let mdm_out = String::from_utf8_lossy(&m.stdout);
                         stdout.push_str(&format!("MDM Owners: {}\n", mdm_out));
@@ -608,12 +652,18 @@ impl ZebraExecutor {
                     }
 
                     // Check firmware version
-                    let fw = Command::new("adb").args(&["shell", "getprop", "ro.build.version.release"]).output().await;
+                    let fw = Command::new("adb")
+                        .args(&["shell", "getprop", "ro.build.version.release"])
+                        .output()
+                        .await;
                     if let Ok(f) = fw {
                         let version = String::from_utf8_lossy(&f.stdout).trim().to_string();
                         stdout.push_str(&format!("Android OS Version: {}\n", version));
 
-                        if version.starts_with("10") || version.starts_with("9") || version.starts_with("8") {
+                        if version.starts_with("10")
+                            || version.starts_with("9")
+                            || version.starts_with("8")
+                        {
                             findings.push(Finding {
                                 id: format!("zebra-fw-{}", Uuid::new_v4()),
                                 target: task.target.clone(),
@@ -628,7 +678,10 @@ impl ZebraExecutor {
                     }
 
                     // Check for debug mode
-                    let debug = Command::new("adb").args(&["shell", "getprop", "ro.debuggable"]).output().await;
+                    let debug = Command::new("adb")
+                        .args(&["shell", "getprop", "ro.debuggable"])
+                        .output()
+                        .await;
                     if let Ok(d) = debug {
                         if String::from_utf8_lossy(&d.stdout).trim() == "1" {
                             findings.push(Finding {
@@ -649,7 +702,9 @@ impl ZebraExecutor {
                         target: task.target.clone(),
                         severity: Severity::Info,
                         title: format!("Zebra device enumerated: {}", manufacturer),
-                        description: "Successfully connected to and enumerated Zebra enterprise device.".to_string(),
+                        description:
+                            "Successfully connected to and enumerated Zebra enterprise device."
+                                .to_string(),
                         proof_of_concept: stdout.clone(),
                         discovered_at: Utc::now(),
                         confidence: 1.0,
@@ -689,7 +744,10 @@ impl IosExecutor {
         stdout.push_str("=== iOS DEVICE / SIMULATOR SCAN ===\n");
 
         // Try simctl first (Simulator)
-        let sim = Command::new("xcrun").args(&["simctl", "list", "devices", "available"]).output().await;
+        let sim = Command::new("xcrun")
+            .args(&["simctl", "list", "devices", "available"])
+            .output()
+            .await;
         if let Ok(s) = sim {
             let sim_out = String::from_utf8_lossy(&s.stdout);
             stdout.push_str(&format!("iOS Simulators found:\n{}\n", sim_out));
@@ -723,7 +781,9 @@ impl IosExecutor {
                     target: task.target.clone(),
                     severity: Severity::Info,
                     title: format!("Physical iOS device connected: iOS {}", version),
-                    description: "A physical iOS device is connected via USB and accessible for testing.".to_string(),
+                    description:
+                        "A physical iOS device is connected via USB and accessible for testing."
+                            .to_string(),
                     proof_of_concept: info.to_string(),
                     discovered_at: Utc::now(),
                     confidence: 1.0,
@@ -749,7 +809,7 @@ impl IosExecutor {
         for line in text.lines() {
             if line.starts_with(key) {
                 if let Some(pos) = line.find(':') {
-                    return line[pos+1..].trim().to_string();
+                    return line[pos + 1..].trim().to_string();
                 }
             }
         }
@@ -765,7 +825,9 @@ struct SubprocessExecutor;
 impl SubprocessExecutor {
     async fn execute(task: &SwarmTask) -> Result<TaskResult> {
         let command = task.payload.clone();
-        let timeout_secs = task.metadata.get("timeout")
+        let timeout_secs = task
+            .metadata
+            .get("timeout")
             .and_then(|v| v.as_u64())
             .unwrap_or(30);
 
@@ -804,7 +866,11 @@ impl SubprocessExecutor {
                 target: task.target.clone(),
                 severity: Severity::Info,
                 title: format!("Subprocess completed: {}", parts[0]),
-                description: format!("External tool {} executed successfully. Output: {} bytes", parts[0], stdout.len()),
+                description: format!(
+                    "External tool {} executed successfully. Output: {} bytes",
+                    parts[0],
+                    stdout.len()
+                ),
                 proof_of_concept: command.clone(),
                 discovered_at: Utc::now(),
                 confidence: 1.0,
@@ -832,7 +898,9 @@ struct CustomScriptExecutor;
 impl CustomScriptExecutor {
     async fn execute(task: &SwarmTask) -> Result<TaskResult> {
         let script = task.payload.clone();
-        let lang = task.metadata.get("language")
+        let lang = task
+            .metadata
+            .get("language")
             .and_then(|v| v.as_str())
             .unwrap_or("bash");
 
@@ -882,11 +950,7 @@ impl CustomScriptExecutor {
                 }
             }
             _ => {
-                let output = Command::new("bash")
-                    .arg("-c")
-                    .arg(&script)
-                    .output()
-                    .await?;
+                let output = Command::new("bash").arg("-c").arg(&script).output().await?;
                 (
                     String::from_utf8_lossy(&output.stdout).to_string(),
                     String::from_utf8_lossy(&output.stderr).to_string(),
@@ -902,7 +966,10 @@ impl CustomScriptExecutor {
                 target: task.target.clone(),
                 severity: Severity::Info,
                 title: format!("Custom {} script executed", lang),
-                description: format!("Generated tool executed successfully. Output: {} bytes", stdout.len()),
+                description: format!(
+                    "Generated tool executed successfully. Output: {} bytes",
+                    stdout.len()
+                ),
                 proof_of_concept: script.chars().take(200).collect(),
                 discovered_at: Utc::now(),
                 confidence: 1.0,
@@ -946,7 +1013,10 @@ impl SelfTestExecutor {
 
         // Check disk space
         let disk = std::fs::metadata(".").ok();
-        stdout.push_str(&format!("Working directory accessible: {}\n", disk.is_some()));
+        stdout.push_str(&format!(
+            "Working directory accessible: {}\n",
+            disk.is_some()
+        ));
 
         // Check network
         let net_check = TcpStream::connect("8.8.8.8:53").await;
@@ -957,7 +1027,12 @@ impl SelfTestExecutor {
             target: "biotekengine_self".to_string(),
             severity: Severity::Info,
             title: "Self-diagnostic completed".to_string(),
-            description: format!("Organism health check: {} cores, {}MB RAM, network={}", cpu_count, total_mem, net_check.is_ok()),
+            description: format!(
+                "Organism health check: {} cores, {}MB RAM, network={}",
+                cpu_count,
+                total_mem,
+                net_check.is_ok()
+            ),
             proof_of_concept: stdout.clone(),
             discovered_at: Utc::now(),
             confidence: 1.0,
@@ -1000,7 +1075,8 @@ impl DryTestExecutor {
                 target: task.target.clone(),
                 severity: Severity::Medium,
                 title: "[DRY] Simulated XSS vulnerability".to_string(),
-                description: "Synthetic finding for training: Reflected XSS in search parameter.".to_string(),
+                description: "Synthetic finding for training: Reflected XSS in search parameter."
+                    .to_string(),
                 proof_of_concept: "<script>alert('dry_test')</script>".to_string(),
                 discovered_at: Utc::now(),
                 confidence: 0.0, // Zero confidence = synthetic
@@ -1044,7 +1120,10 @@ impl DryTestExecutor {
             confidence: 0.0,
         });
 
-        stdout.push_str(&format!("Generated {} synthetic findings for training.\n", findings.len()));
+        stdout.push_str(&format!(
+            "Generated {} synthetic findings for training.\n",
+            findings.len()
+        ));
 
         Ok(TaskResult {
             task_id: task.id.clone(),

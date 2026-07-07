@@ -2,9 +2,9 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use regex::Regex;
 use anyhow::Result;
-use log::{warn, debug};
+use log::{debug, warn};
+use regex::Regex;
 
 /// The Sanitize module is the organism's immune system against injection.
 /// Every input that touches the swarm, the vault, or the filesystem passes through here.
@@ -31,14 +31,22 @@ impl Sanitizer {
             return Err(anyhow::anyhow!("Target exceeds maximum length (253 chars)"));
         }
         if !SAFE_HOST_RE.is_match(input) {
-            warn!("SANITIZE: Rejected target with invalid characters: {}", input);
-            return Err(anyhow::anyhow!("Target contains invalid characters: {}", input));
+            warn!(
+                "SANITIZE: Rejected target with invalid characters: {}",
+                input
+            );
+            return Err(anyhow::anyhow!(
+                "Target contains invalid characters: {}",
+                input
+            ));
         }
         // Prevent localhost/loopback unless explicitly allowed
         let lower = input.to_lowercase();
         if lower.contains("localhost") || lower.contains("127.0.0.1") || lower.contains("::1") {
             warn!("SANITIZE: Loopback target blocked: {}", input);
-            return Err(anyhow::anyhow!("Loopback targets require explicit authorization"));
+            return Err(anyhow::anyhow!(
+                "Loopback targets require explicit authorization"
+            ));
         }
         debug!("SANITIZE: Target '{}' validated", input);
         Ok(input.to_string())
@@ -65,7 +73,10 @@ impl Sanitizer {
         if let Some(c) = canonical {
             let cwd = std::env::current_dir().unwrap_or_default();
             if !c.starts_with(&cwd) {
-                warn!("SANITIZE: Path escapes working directory: {} -> {:?}", input, c);
+                warn!(
+                    "SANITIZE: Path escapes working directory: {} -> {:?}",
+                    input, c
+                );
                 return Err(anyhow::anyhow!("Path escapes working directory"));
             }
         }
@@ -79,11 +90,17 @@ impl Sanitizer {
             return Ok(String::new());
         }
         if NO_SHELL_METACHAR.is_match(input) {
-            warn!("SANITIZE: Shell metacharacters detected in command: {}", input);
+            warn!(
+                "SANITIZE: Shell metacharacters detected in command: {}",
+                input
+            );
             return Err(anyhow::anyhow!("Command contains shell metacharacters"));
         }
         if !SAFE_COMMAND_RE.is_match(input) {
-            warn!("SANITIZE: Rejected command with invalid characters: {}", input);
+            warn!(
+                "SANITIZE: Rejected command with invalid characters: {}",
+                input
+            );
             return Err(anyhow::anyhow!("Command contains invalid characters"));
         }
         debug!("SANITIZE: Command '{}' validated", input);
@@ -144,7 +161,10 @@ impl Sanitizer {
             return Ok(String::new()); // Skip comments and empty lines
         }
         if trimmed.contains('*') && !trimmed.starts_with("ALLOW_WILDCARD:") {
-            warn!("SANITIZE: Wildcard in scope requires explicit authorization: {}", trimmed);
+            warn!(
+                "SANITIZE: Wildcard in scope requires explicit authorization: {}",
+                trimmed
+            );
             return Err(anyhow::anyhow!("Wildcards require ALLOW_WILDCARD: prefix"));
         }
         let cleaned = trimmed.trim_start_matches("ALLOW_WILDCARD:").trim();

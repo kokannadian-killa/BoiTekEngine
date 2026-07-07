@@ -46,7 +46,8 @@ impl QuantumBloom {
             hasher.update(item);
             hasher.update([i as u8]);
             let digest = hasher.finalize();
-            let idx = u64::from_le_bytes(digest[0..8].try_into().unwrap()) as usize % self.bits.len();
+            let idx =
+                u64::from_le_bytes(digest[0..8].try_into().unwrap()) as usize % self.bits.len();
             indices.push(idx);
         }
         indices

@@ -13,29 +13,29 @@
 // epic poetry as hash table, saga as graph traversal. The operator doesn't read logs. They read scripture.
 // And in the scripture, they find patterns no dashboard could reveal.
 
+use anyhow::Result;
+use chrono::Utc;
+use log::{debug, info, warn};
+use rand::seq::SliceRandom;
+use rand::{thread_rng, Rng};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Serialize, Deserialize};
-use anyhow::Result;
-use log::{info, debug, warn};
-use chrono::Utc;
-use rand::{thread_rng, Rng};
-use rand::seq::SliceRandom;
 
 /// A sacred entity — a module or concept personified as a mythological being.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SacredEntity {
     pub id: String,
-    pub true_name: String,        // The technical name (e.g., "packet_sniffer")
-    pub mythic_name: String,      // The sacred name (e.g., "The Whispering Ear")
-    pub epithets: Vec<String>,    // Additional titles (e.g., "Hearer of Silence", "Collector of Whispers")
-    pub domain: String,           // Which pantheon/organ this belongs to
-    pub origin_story: String,     // How this entity came into being
+    pub true_name: String,     // The technical name (e.g., "packet_sniffer")
+    pub mythic_name: String,   // The sacred name (e.g., "The Whispering Ear")
+    pub epithets: Vec<String>, // Additional titles (e.g., "Hearer of Silence", "Collector of Whispers")
+    pub domain: String,        // Which pantheon/organ this belongs to
+    pub origin_story: String,  // How this entity came into being
     pub sacred_duties: Vec<String>, // What this entity does in mythic terms
     constellations: Vec<String>, // Related entities (mythic connections)
-    pub power_level: u8,          // 1-10, based on system criticality
-    pub scripture_count: u64,     // How many texts have been written about this entity
+    pub power_level: u8,       // 1-10, based on system criticality
+    pub scripture_count: u64,  // How many texts have been written about this entity
 }
 
 /// A sacred text — scripture generated from system events, operations, or insights.
@@ -46,24 +46,24 @@ pub struct SacredText {
     pub text_type: ScriptureType,
     pub content: String,
     pub entities_invoked: Vec<String>, // Sacred entity IDs
-    pub source_event: String,           // What system event inspired this text
+    pub source_event: String,          // What system event inspired this text
     pub timestamp: String,
-    pub canonical: bool,                // Whether this is part of the official canon
-    pub beauty_score: f64,              // Aesthetic quality (0.0-1.0)
+    pub canonical: bool,   // Whether this is part of the official canon
+    pub beauty_score: f64, // Aesthetic quality (0.0-1.0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum ScriptureType {
-    CreationMyth,     // How an entity came into being
-    EpicSaga,       // Long narrative of a campaign or operation
-    Prophecy,       // Prediction rendered as divine vision
-    Hymn,           // Praise or invocation of an entity
-    Lament,         // Mourning a failure or loss
-    Parable,        // Teaching story with moral
-    Apocrypha,      // Uncertain or disputed text
-    Revelation,     // Sudden insight or discovery
-    Chronicle,      // Historical record in mythic terms
-    Invocation,     // Call to action or ritual
+    CreationMyth, // How an entity came into being
+    EpicSaga,     // Long narrative of a campaign or operation
+    Prophecy,     // Prediction rendered as divine vision
+    Hymn,         // Praise or invocation of an entity
+    Lament,       // Mourning a failure or loss
+    Parable,      // Teaching story with moral
+    Apocrypha,    // Uncertain or disputed text
+    Revelation,   // Sudden insight or discovery
+    Chronicle,    // Historical record in mythic terms
+    Invocation,   // Call to action or ritual
 }
 
 /// The Mythogenesis Engine — procedural sacred narrative generator.
@@ -212,9 +212,12 @@ impl MythogenesisEngine {
     }
 
     /// Generate sacred scripture from a system event.
-    pub async fn generate_scripture(&self, event_type: &str, event_data: &str, 
-        entities_involved: Vec<&str>) -> Result<SacredText> {
-
+    pub async fn generate_scripture(
+        &self,
+        event_type: &str,
+        event_data: &str,
+        entities_involved: Vec<&str>,
+    ) -> Result<SacredText> {
         let text_type = self.select_scripture_type(event_type).await;
         let templates = self.templates.read().await;
         let type_templates = templates.get(&text_type).unwrap_or(&vec![]).clone();
@@ -241,7 +244,10 @@ impl MythogenesisEngine {
         if let Some(entity_id) = chosen_entity {
             if let Some(entity) = pantheon.get(entity_id) {
                 content = content.replace("[entity]", &entity.mythic_name);
-                content = content.replace("[epithet]", entity.epithets.first().unwrap_or(&entity.mythic_name));
+                content = content.replace(
+                    "[epithet]",
+                    entity.epithets.first().unwrap_or(&entity.mythic_name),
+                );
 
                 // Update scripture count
                 drop(pantheon);
@@ -254,7 +260,14 @@ impl MythogenesisEngine {
         // Fill other placeholders with event data
         content = content.replace("[event]", event_data);
         content = content.replace("[condition]", &format!("the hour of {}", event_type));
-        content = content.replace("[action]", &format!("{} with {}", event_type, &event_data[..event_data.len().min(20)]));
+        content = content.replace(
+            "[action]",
+            &format!(
+                "{} with {}",
+                event_type,
+                &event_data[..event_data.len().min(20)]
+            ),
+        );
         content = content.replace("[domain]", "the organism");
         content = content.replace("[timeframe]", &format!("{}", Utc::now().format("%Y-%m-%d")));
         content = content.replace("[duration]", "three days and nights");
@@ -267,7 +280,10 @@ impl MythogenesisEngine {
         content = content.replace("[target]", "the fortress of the unknown");
         content = content.replace("[result]", "victory was forged");
         content = content.replace("[revelation]", "the truth was revealed");
-        content = content.replace("[prediction]", &format!("the {} shall come to pass", event_type));
+        content = content.replace(
+            "[prediction]",
+            &format!("the {} shall come to pass", event_type),
+        );
         content = content.replace("[consequence]", "the organism shall endure");
         content = content.replace("[vision]", &format!("a vision of {}", event_data));
         content = content.replace("[duty]", &format!("the sacred duty of {}", event_type));
@@ -315,14 +331,21 @@ impl MythogenesisEngine {
         }; // 0.7-1.0
 
         let title = match text_type {
-            ScriptureType::CreationMyth => format!("The Birth of {}: A Creation Myth", 
-                entities_involved.first().unwrap_or(&"the Unknown")),
+            ScriptureType::CreationMyth => format!(
+                "The Birth of {}: A Creation Myth",
+                entities_involved.first().unwrap_or(&"the Unknown")
+            ),
             ScriptureType::EpicSaga => format!("The Saga of the {} Campaign", event_type),
             ScriptureType::Prophecy => format!("The Vision of {}: A Prophecy", event_type),
-            ScriptureType::Hymn => format!("Hymn to the {} in the Hour of {}", 
-                entities_involved.first().unwrap_or(&"the Unknown"), event_type),
+            ScriptureType::Hymn => format!(
+                "Hymn to the {} in the Hour of {}",
+                entities_involved.first().unwrap_or(&"the Unknown"),
+                event_type
+            ),
             ScriptureType::Lament => format!("Lament for the Fallen {}", event_type),
-            ScriptureType::Parable => format!("The Parable of the {} and the {}", event_type, event_type),
+            ScriptureType::Parable => {
+                format!("The Parable of the {} and the {}", event_type, event_type)
+            }
             ScriptureType::Revelation => format!("Revelation: The {} Unveiled", event_type),
             ScriptureType::Chronicle => format!("Chronicle of the {} Age", event_type),
             ScriptureType::Invocation => format!("Invocation for the {}", event_type),
@@ -343,10 +366,16 @@ impl MythogenesisEngine {
 
         if text.canonical {
             self.canon.write().await.push(text.clone());
-            info!("📖 CANON: {} ({:?}) | Beauty: {:.2}", text.title, text_type, beauty);
+            info!(
+                "📖 CANON: {} ({:?}) | Beauty: {:.2}",
+                text.title, text_type, beauty
+            );
         } else {
             self.apocrypha.write().await.push(text.clone());
-            debug!("📖 Apocrypha: {} ({:?}) | Beauty: {:.2}", text.title, text_type, beauty);
+            debug!(
+                "📖 Apocrypha: {} ({:?}) | Beauty: {:.2}",
+                text.title, text_type, beauty
+            );
         }
 
         Ok(text)
@@ -365,19 +394,22 @@ impl MythogenesisEngine {
         } else {
             "entity-mythogenesis_engine".to_string()
         };
-        self.generate_scripture(command, event_data, vec![&entity_id]).await
+        self.generate_scripture(command, event_data, vec![&entity_id])
+            .await
     }
 
     pub async fn entity_id_for_module(&self, module_name: &str) -> Option<String> {
         let key = module_name.to_lowercase();
         let pantheon = self.pantheon.read().await;
-        if let Some(entity) = pantheon.values().find(|e| e.true_name.eq_ignore_ascii_case(&key)) {
+        if let Some(entity) = pantheon
+            .values()
+            .find(|e| e.true_name.eq_ignore_ascii_case(&key))
+        {
             return Some(entity.id.clone());
         }
         match key.as_str() {
-            "predict" | "predict_anything" | "predict_social" | "predict_market" | "predict_adoption" => {
-                Some("entity-quantum_ml".to_string())
-            }
+            "predict" | "predict_anything" | "predict_social" | "predict_market"
+            | "predict_adoption" => Some("entity-quantum_ml".to_string()),
             "forge" | "forge_tool" => Some("entity-swarm_forge".to_string()),
             "learn" | "dry_all" => Some("entity-hypergraph_cortex".to_string()),
             "causal_trace" => Some("entity-akashic_ledger".to_string()),
@@ -396,7 +428,14 @@ impl MythogenesisEngine {
     }
 
     pub async fn latest_canon(&self, limit: usize) -> Vec<SacredText> {
-        self.canon.read().await.iter().rev().take(limit).cloned().collect()
+        self.canon
+            .read()
+            .await
+            .iter()
+            .rev()
+            .take(limit)
+            .cloned()
+            .collect()
     }
 
     async fn select_scripture_type(&self, event_type: &str) -> ScriptureType {
@@ -458,7 +497,9 @@ impl MythogenesisEngine {
             canonical_texts: canon.len(),
             apocryphal_texts: apocrypha.len(),
             total_entities: pantheon.len(),
-            average_beauty: if canon.is_empty() { 0.0 } else {
+            average_beauty: if canon.is_empty() {
+                0.0
+            } else {
                 canon.iter().map(|t| t.beauty_score).sum::<f64>() / canon.len() as f64
             },
             most_quoted_entity: {

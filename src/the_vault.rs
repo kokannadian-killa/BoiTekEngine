@@ -1,6 +1,6 @@
-use sled::Db;
 use anyhow::Result;
 use chrono::Utc;
+use sled::Db;
 
 pub struct TheVault {
     db: Db,
@@ -14,8 +14,17 @@ impl TheVault {
         Ok(TheVault { db })
     }
     pub async fn audit(&self, actor: &str, action: &str, details: &str) -> Result<()> {
-        let entry = format!("{}|{}|{}|{}", Utc::now().to_rfc3339(), actor, action, details);
-        self.db.insert(format!("audit:{}", Utc::now().timestamp_millis()), entry.as_bytes())?;
+        let entry = format!(
+            "{}|{}|{}|{}",
+            Utc::now().to_rfc3339(),
+            actor,
+            action,
+            details
+        );
+        self.db.insert(
+            format!("audit:{}", Utc::now().timestamp_millis()),
+            entry.as_bytes(),
+        )?;
         self.db.flush()?;
         Ok(())
     }

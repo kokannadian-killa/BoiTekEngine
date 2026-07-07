@@ -2,13 +2,13 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use serde::{Serialize, Deserialize};
-use chrono::{DateTime, Utc};
-use uuid::Uuid;
 use anyhow::Result;
-use log::{info, warn, debug};
+use chrono::{DateTime, Utc};
+use log::{debug, info, warn};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
+use uuid::Uuid;
 
 /// RBAC — Who can do what, when, and why.
 /// Every action is logged with actor, role, and authorization chain.
@@ -128,86 +128,107 @@ impl RBAC {
     pub fn new() -> Self {
         let mut matrix = HashMap::new();
 
-        matrix.insert(Role::Operator, vec![
-            Permission::RunDryTest,
-            Permission::ViewReports,
-            Permission::ViewFindings,
-        ]);
+        matrix.insert(
+            Role::Operator,
+            vec![
+                Permission::RunDryTest,
+                Permission::ViewReports,
+                Permission::ViewFindings,
+            ],
+        );
 
-        matrix.insert(Role::Analyst, vec![
-            Permission::RunDryTest,
-            Permission::RunRecon,
-            Permission::ViewReports,
-            Permission::ViewFindings,
-            Permission::ExportData,
-        ]);
+        matrix.insert(
+            Role::Analyst,
+            vec![
+                Permission::RunDryTest,
+                Permission::RunRecon,
+                Permission::ViewReports,
+                Permission::ViewFindings,
+                Permission::ExportData,
+            ],
+        );
 
-        matrix.insert(Role::Engineer, vec![
-            Permission::RunDryTest,
-            Permission::RunRecon,
-            Permission::RunSwarm,
-            Permission::ApplyPatchLow,
-            Permission::ApplyPatchMedium,
-            Permission::ViewReports,
-            Permission::ViewFindings,
-            Permission::ExportData,
-            Permission::ForgeTool,
-        ]);
+        matrix.insert(
+            Role::Engineer,
+            vec![
+                Permission::RunDryTest,
+                Permission::RunRecon,
+                Permission::RunSwarm,
+                Permission::ApplyPatchLow,
+                Permission::ApplyPatchMedium,
+                Permission::ViewReports,
+                Permission::ViewFindings,
+                Permission::ExportData,
+                Permission::ForgeTool,
+            ],
+        );
 
-        matrix.insert(Role::Lead, vec![
-            Permission::RunDryTest,
-            Permission::RunRecon,
-            Permission::RunSwarm,
-            Permission::ApplyPatchLow,
-            Permission::ApplyPatchMedium,
-            Permission::ApplyPatchHigh,
-            Permission::ApproveAction,
-            Permission::DenyAction,
-            Permission::ModifyScope,
-            Permission::ViewReports,
-            Permission::ViewFindings,
-            Permission::ViewVault,
-            Permission::ExportData,
-            Permission::ForgeTool,
-            Permission::RunAutonomous,
-        ]);
+        matrix.insert(
+            Role::Lead,
+            vec![
+                Permission::RunDryTest,
+                Permission::RunRecon,
+                Permission::RunSwarm,
+                Permission::ApplyPatchLow,
+                Permission::ApplyPatchMedium,
+                Permission::ApplyPatchHigh,
+                Permission::ApproveAction,
+                Permission::DenyAction,
+                Permission::ModifyScope,
+                Permission::ViewReports,
+                Permission::ViewFindings,
+                Permission::ViewVault,
+                Permission::ExportData,
+                Permission::ForgeTool,
+                Permission::RunAutonomous,
+            ],
+        );
 
-        matrix.insert(Role::Administrator, vec![
-            Permission::RunDryTest,
-            Permission::RunRecon,
-            Permission::RunSwarm,
-            Permission::ApplyPatchLow,
-            Permission::ApplyPatchMedium,
-            Permission::ApplyPatchHigh,
-            Permission::ApplyPatchCritical,
-            Permission::ApproveAction,
-            Permission::DenyAction,
-            Permission::ModifyScope,
-            Permission::RotateKeys,
-            Permission::ManageUsers,
-            Permission::ViewReports,
-            Permission::ViewFindings,
-            Permission::ViewVault,
-            Permission::ExportData,
-            Permission::DeleteData,
-            Permission::ForgeTool,
-            Permission::RunAutonomous,
-            Permission::ShutdownSystem,
-        ]);
+        matrix.insert(
+            Role::Administrator,
+            vec![
+                Permission::RunDryTest,
+                Permission::RunRecon,
+                Permission::RunSwarm,
+                Permission::ApplyPatchLow,
+                Permission::ApplyPatchMedium,
+                Permission::ApplyPatchHigh,
+                Permission::ApplyPatchCritical,
+                Permission::ApproveAction,
+                Permission::DenyAction,
+                Permission::ModifyScope,
+                Permission::RotateKeys,
+                Permission::ManageUsers,
+                Permission::ViewReports,
+                Permission::ViewFindings,
+                Permission::ViewVault,
+                Permission::ExportData,
+                Permission::DeleteData,
+                Permission::ForgeTool,
+                Permission::RunAutonomous,
+                Permission::ShutdownSystem,
+            ],
+        );
 
-        matrix.insert(Role::Auditor, vec![
-            Permission::ViewReports,
-            Permission::ViewFindings,
-            Permission::ViewVault,
-            Permission::ExportData,
-        ]);
+        matrix.insert(
+            Role::Auditor,
+            vec![
+                Permission::ViewReports,
+                Permission::ViewFindings,
+                Permission::ViewVault,
+                Permission::ExportData,
+            ],
+        );
 
-        matrix.insert(Role::Bot, vec![
-            Permission::RunDryTest,
-            Permission::RunRecon,
-            Permission::ViewFindings,
-            Permission::ForgeTool,
-        ]);
+        matrix.insert(
+            Role::Bot,
+            vec![
+                Permission::RunDryTest,
+                Permission::RunRecon,
+                Permission::ViewFindings,
+                Permission::ForgeTool,
+            ],
+        );
 
         let mut rbac = RBAC {
             users: HashMap::new(),
@@ -223,7 +244,7 @@ impl RBAC {
     }
 
     pub fn create_user(&mut self, username: &str, role: Role, password: &str) -> String {
-        use sha2::{Sha256, Digest};
+        use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
         hasher.update(password.as_bytes());
         hasher.update(b"BIOTEKENGINE_SALT_2026");
@@ -247,7 +268,7 @@ impl RBAC {
     }
 
     pub fn authenticate(&mut self, username: &str, api_key: &str) -> bool {
-        use sha2::{Sha256, Digest};
+        use sha2::{Digest, Sha256};
         let mut hasher = Sha256::new();
         hasher.update(api_key.as_bytes());
         hasher.update(b"BIOTEKENGINE_SALT_2026");
@@ -279,26 +300,41 @@ impl RBAC {
             None => return false,
         };
 
-        let allowed = self.permission_matrix
+        let allowed = self
+            .permission_matrix
             .get(&user.role)
             .map(|perms| perms.contains(&permission))
             .unwrap_or(false);
 
         if !allowed {
-            warn!("RBAC: User '{}' (role {:?}) denied permission {:?}", username, user.role, permission);
+            warn!(
+                "RBAC: User '{}' (role {:?}) denied permission {:?}",
+                username, user.role, permission
+            );
         }
 
         allowed
     }
 
     pub fn log_action(&mut self, action: &str, target: &str, authorized: bool, reason: &str) {
-        let username = self.current_user.clone().unwrap_or_else(|| "anonymous".to_string());
-        let role = self.users.get(&username).map(|u| u.role).unwrap_or(Role::Bot);
+        let username = self
+            .current_user
+            .clone()
+            .unwrap_or_else(|| "anonymous".to_string());
+        let role = self
+            .users
+            .get(&username)
+            .map(|u| u.role)
+            .unwrap_or(Role::Bot);
 
         let log = ActionLog {
             id: format!("action-{}", Uuid::new_v4()),
             timestamp: Utc::now(),
-            user_id: self.users.get(&username).map(|u| u.id.clone()).unwrap_or_default(),
+            user_id: self
+                .users
+                .get(&username)
+                .map(|u| u.id.clone())
+                .unwrap_or_default(),
             username,
             role,
             action: action.to_string(),
@@ -307,7 +343,10 @@ impl RBAC {
             reason: reason.to_string(),
         };
 
-        debug!("RBAC: {} | {} | {} | authorized={}", log.timestamp, log.username, log.action, authorized);
+        debug!(
+            "RBAC: {} | {} | {} | authorized={}",
+            log.timestamp, log.username, log.action, authorized
+        );
         self.action_logs.push(log);
     }
 
@@ -324,7 +363,8 @@ impl RBAC {
     }
 
     pub fn current_user_role(&self) -> Option<Role> {
-        self.current_user.as_ref()
+        self.current_user
+            .as_ref()
             .and_then(|u| self.users.get(u))
             .map(|u| u.role)
     }

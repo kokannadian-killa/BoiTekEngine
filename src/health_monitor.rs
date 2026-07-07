@@ -5,14 +5,14 @@
 use crate::actor_model::BiomindActor;
 use crate::actor_model::BiomindCommand;
 use crate::actor_model::BiomindResponse;
-use sysinfo::System;
-use std::time::{Duration, Instant};
-use tokio::time::interval;
-use tokio::sync::RwLock;
-use std::sync::Arc;
-use log::{info, warn, error, debug};
-use serde::{Serialize, Deserialize};
 use chrono::Utc;
+use log::{debug, error, info, warn};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use sysinfo::System;
+use tokio::sync::RwLock;
+use tokio::time::interval;
 
 /// The Health Monitor is the organism's nervous system.
 /// It pulses every second, checks every organ, and screams if something dies.
@@ -90,8 +90,14 @@ impl HealthMonitor {
 
             match self.pulse().await {
                 Ok(snapshot) => {
-                    if matches!(snapshot.overall_status, OrganStatus::Critical | OrganStatus::Dead) {
-                        warn!("HEALTH ALERT: Overall status is {:?}", snapshot.overall_status);
+                    if matches!(
+                        snapshot.overall_status,
+                        OrganStatus::Critical | OrganStatus::Dead
+                    ) {
+                        warn!(
+                            "HEALTH ALERT: Overall status is {:?}",
+                            snapshot.overall_status
+                        );
                         self.trigger_self_heal().await;
                     }
 
@@ -99,7 +105,8 @@ impl HealthMonitor {
                     let metrics_msg = serde_json::json!({
                         "type": "health",
                         "data": snapshot
-                    }).to_string();
+                    })
+                    .to_string();
                     self.actor.broadcast_event(&metrics_msg);
                 }
                 Err(e) => {
@@ -116,9 +123,15 @@ impl HealthMonitor {
 
         let mut organs = Vec::new();
         let organ_names = vec![
-            "genesis_kernel", "hypergraph_cortex", "quantum_ml", 
-            "local_ai", "aether_core", "the_healer", 
-            "swarm_forge", "dreaming_engine", "the_vault"
+            "genesis_kernel",
+            "hypergraph_cortex",
+            "quantum_ml",
+            "local_ai",
+            "aether_core",
+            "the_healer",
+            "swarm_forge",
+            "dreaming_engine",
+            "the_vault",
         ];
 
         let cpu_avg = sys.cpus().iter().map(|c| c.cpu_usage() as f64).sum::<f64>()
@@ -154,7 +167,14 @@ impl HealthMonitor {
                 response_time_ms: start.elapsed().as_millis() as u64,
                 memory_mb: sys.used_memory() as f64 / 1024.0 / 1024.0 / organ_count,
                 cpu_percent: cpu_avg / organ_count,
-                error_count: self.organ_errors.read().await.iter().find(|(n, _)| n == *organ).map(|(_, c)| *c).unwrap_or(0),
+                error_count: self
+                    .organ_errors
+                    .read()
+                    .await
+                    .iter()
+                    .find(|(n, _)| n == *organ)
+                    .map(|(_, c)| *c)
+                    .unwrap_or(0),
             });
         }
 
@@ -174,7 +194,8 @@ impl HealthMonitor {
             thread_count: sys.processes().len(),
         };
 
-        let prometheus = Self::generate_prometheus(&organs, &system_vitals, self.start_time.elapsed().as_secs());
+        let prometheus =
+            Self::generate_prometheus(&organs, &system_vitals, self.start_time.elapsed().as_secs());
 
         Ok(HealthSnapshot {
             timestamp: Utc::now().to_rfc3339(),
@@ -207,9 +228,18 @@ impl HealthMonitor {
     }
 
     fn calculate_overall(organs: &[OrganHealth]) -> OrganStatus {
-        let dead_count = organs.iter().filter(|o| matches!(o.status, OrganStatus::Dead)).count();
-        let critical_count = organs.iter().filter(|o| matches!(o.status, OrganStatus::Critical)).count();
-        let degraded_count = organs.iter().filter(|o| matches!(o.status, OrganStatus::Degraded)).count();
+        let dead_count = organs
+            .iter()
+            .filter(|o| matches!(o.status, OrganStatus::Dead))
+            .count();
+        let critical_count = organs
+            .iter()
+            .filter(|o| matches!(o.status, OrganStatus::Critical))
+            .count();
+        let degraded_count = organs
+            .iter()
+            .filter(|o| matches!(o.status, OrganStatus::Degraded))
+            .count();
 
         if dead_count > 0 {
             OrganStatus::Dead
@@ -237,15 +267,24 @@ impl HealthMonitor {
 
         lines.push("# HELP biotekengine_cpu_usage_percent Global CPU usage".to_string());
         lines.push("# TYPE biotekengine_cpu_usage_percent gauge".to_string());
-        lines.push(format!("biotekengine_cpu_usage_percent {:.2}", vitals.cpu_usage_percent));
+        lines.push(format!(
+            "biotekengine_cpu_usage_percent {:.2}",
+            vitals.cpu_usage_percent
+        ));
 
         lines.push("# HELP biotekengine_memory_used_mb Memory used in MB".to_string());
         lines.push("# TYPE biotekengine_memory_used_mb gauge".to_string());
-        lines.push(format!("biotekengine_memory_used_mb {}", vitals.memory_used_mb));
+        lines.push(format!(
+            "biotekengine_memory_used_mb {}",
+            vitals.memory_used_mb
+        ));
 
         lines.push("# HELP biotekengine_memory_percent Memory usage percentage".to_string());
         lines.push("# TYPE biotekengine_memory_percent gauge".to_string());
-        lines.push(format!("biotekengine_memory_percent {:.2}", vitals.memory_percent));
+        lines.push(format!(
+            "biotekengine_memory_percent {:.2}",
+            vitals.memory_percent
+        ));
 
         lines.push("# HELP biotekengine_organ_status Organ health status (0=dead, 1=critical, 2=degraded, 3=healthy, 4=recovering)".to_string());
         lines.push("# TYPE biotekengine_organ_status gauge".to_string());
@@ -258,22 +297,40 @@ impl HealthMonitor {
                 OrganStatus::Healthy => 3,
                 OrganStatus::Recovering => 4,
             };
-            lines.push(format!("biotekengine_organ_status{{organ=\"{}\"}} {}", organ.name, status_val));
-            lines.push(format!("biotekengine_organ_response_time_ms{{organ=\"{}\"}} {}", organ.name, organ.response_time_ms));
-            lines.push(format!("biotekengine_organ_errors{{organ=\"{}\"}} {}", organ.name, organ.error_count));
+            lines.push(format!(
+                "biotekengine_organ_status{{organ=\"{}\"}} {}",
+                organ.name, status_val
+            ));
+            lines.push(format!(
+                "biotekengine_organ_response_time_ms{{organ=\"{}\"}} {}",
+                organ.name, organ.response_time_ms
+            ));
+            lines.push(format!(
+                "biotekengine_organ_errors{{organ=\"{}\"}} {}",
+                organ.name, organ.error_count
+            ));
         }
 
         lines.push("# HELP biotekengine_process_count Total process count".to_string());
         lines.push("# TYPE biotekengine_process_count gauge".to_string());
-        lines.push(format!("biotekengine_process_count {}", vitals.process_count));
+        lines.push(format!(
+            "biotekengine_process_count {}",
+            vitals.process_count
+        ));
 
         lines.push("# HELP biotekengine_network_rx_mb Total network received MB".to_string());
         lines.push("# TYPE biotekengine_network_rx_mb counter".to_string());
-        lines.push(format!("biotekengine_network_rx_mb {}", vitals.network_rx_mb));
+        lines.push(format!(
+            "biotekengine_network_rx_mb {}",
+            vitals.network_rx_mb
+        ));
 
         lines.push("# HELP biotekengine_network_tx_mb Total network transmitted MB".to_string());
         lines.push("# TYPE biotekengine_network_tx_mb counter".to_string());
-        lines.push(format!("biotekengine_network_tx_mb {}", vitals.network_tx_mb));
+        lines.push(format!(
+            "biotekengine_network_tx_mb {}",
+            vitals.network_tx_mb
+        ));
 
         lines.join("\n") + "\n"
     }

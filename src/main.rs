@@ -3,75 +3,75 @@
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
 mod actor_model;
-mod task_executor;
-mod biomind;
-mod websocket_server;
-mod config;
-mod genesis_kernel;
-mod hypergraph_cortex;
-mod quantum_ml;
-mod local_ai;
+mod aesthetic_void;
 mod aether_core;
-mod the_healer;
-mod swarm_forge;
-mod dreaming_engine;
-mod hardware_interface;
-mod rate_limiter;
-mod the_vault;
-mod swarm;
-mod knowledge_taxonomy;
+mod akashic_ledger;
+mod alerting;
 mod approval_gate;
-mod patch_engine;
-mod report_generator;
-mod client_prospector;
-mod dry_test;
 mod autonomous_learner;
-mod holo_image;
-mod holo_shard;
-mod swarm_scaler;
-mod swarm_gossip;
-mod vault_memory;
-mod memory_compressor;
-mod quantum_bloom;
-mod superposition_store;
-mod model_registry;
-mod interaction_router;
-mod toolset_registry;
-mod lab_forge;
+mod backup_engine;
+mod biomind;
+mod chrysalis_protocol;
+mod client_prospector;
+mod config;
+mod crypt_engine;
+mod dreaming_engine;
+mod dry_test;
+mod genesis_kernel;
+mod graphviz_export;
 mod gui_layout_registry;
 mod gui_server;
-mod pos_audit;
-mod rbac;
-mod sanitize;
-mod metrics_exporter;
-mod webhook_dispatcher;
-mod alerting;
-mod search_index;
-mod graphviz_export;
-mod crypt_engine;
-mod backup_engine;
-mod time_travel;
+mod hardware_interface;
 mod health_monitor;
-mod predictive_engine;
-mod scheduler;
-mod pattern_recognizer;
-mod akashic_ledger;
-mod noospheric_cortex;
-mod chrysalis_protocol;
-mod symbiogenesis;
-mod aesthetic_void;
-mod probability_mining;
-mod mythogenesis_engine;
+mod holo_image;
+mod holo_shard;
+mod hypergraph_cortex;
+mod interaction_router;
+mod knowledge_taxonomy;
+mod lab_forge;
 mod liminal_interface;
+mod local_ai;
+mod memory_compressor;
+mod metrics_exporter;
+mod model_registry;
+mod mythogenesis_engine;
+mod noospheric_cortex;
+mod patch_engine;
+mod pattern_recognizer;
+mod pos_audit;
+mod predictive_engine;
+mod probability_mining;
+mod quantum_bloom;
+mod quantum_ml;
+mod rate_limiter;
+mod rbac;
+mod report_generator;
+mod sanitize;
+mod scheduler;
+mod search_index;
+mod superposition_store;
+mod swarm;
+mod swarm_forge;
+mod swarm_gossip;
+mod swarm_scaler;
+mod symbiogenesis;
+mod task_executor;
+mod the_healer;
+mod the_vault;
+mod time_travel;
+mod toolset_registry;
+mod vault_memory;
+mod webhook_dispatcher;
+mod websocket_server;
 
 use actor_model::*;
-use biomind::Biomind;
-use config::Config;
-use clap::{Parser, Subcommand};
-use tokio::sync::{mpsc, broadcast, oneshot};
 use anyhow::Result;
+use biomind::Biomind;
+use clap::{Parser, Subcommand};
+use config::Config;
 use log::info;
 use std::path::Path;
+use tokio::sync::{broadcast, mpsc, oneshot};
 
 #[derive(Parser)]
 #[command(name = "BIOTEKENGINE")]
@@ -113,7 +113,11 @@ enum Commands {
     /// Query the knowledge taxonomy
     Knowledge { query: String },
     /// Search the knowledge index
-    Search { query: String, #[arg(long, default_value_t = 10)] limit: usize },
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
     /// Find potential clients by pattern
     Prospects,
     /// Predict vulnerability for a technology stack
@@ -165,7 +169,11 @@ enum Commands {
     /// Backup the hypergraph
     Backup,
     /// Execute a raw task
-    Execute { task_type: String, target: String, payload: String },
+    Execute {
+        task_type: String,
+        target: String,
+        payload: String,
+    },
     /// Zebra/Android/iOS lab device status (CP-47)
     HardwareStatus,
     /// Probe a hardware platform (zebra|android|ios)
@@ -180,7 +188,11 @@ enum Commands {
 #[derive(Subcommand)]
 enum ModelCommands {
     /// Register a GGUF model file
-    Add { path: String, #[arg(long)] name: Option<String> },
+    Add {
+        path: String,
+        #[arg(long)]
+        name: Option<String>,
+    },
     /// List registered models
     List,
 }
@@ -214,7 +226,8 @@ async fn main() -> Result<()> {
     let config = Config::load("config/biotekengine.toml")?;
 
     // Create the actor channels
-    let (cmd_tx, cmd_rx) = mpsc::channel::<(BiomindCommand, oneshot::Sender<BiomindResponse>)>(1024);
+    let (cmd_tx, cmd_rx) =
+        mpsc::channel::<(BiomindCommand, oneshot::Sender<BiomindResponse>)>(1024);
     let (event_tx, _event_rx) = broadcast::channel::<String>(1024);
 
     let actor = BiomindActor::new(cmd_tx, event_tx.clone());
@@ -226,10 +239,9 @@ async fn main() -> Result<()> {
         biomind.run(cmd_rx).await;
     });
 
-    local.run_until(async move {
-        run_cli(cli, actor, event_tx).await
-    })
-    .await?;
+    local
+        .run_until(async move { run_cli(cli, actor, event_tx).await })
+        .await?;
 
     biomind_handle.abort();
     Ok(())
@@ -239,7 +251,9 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
     match cli.command {
         Commands::Init { scope_file } => {
             let scope = tokio::fs::read_to_string(&scope_file).await?;
-            let resp = actor.send(BiomindCommand::InitializeScope { scope }).await?;
+            let resp = actor
+                .send(BiomindCommand::InitializeScope { scope })
+                .await?;
             println!("{}", format_response(resp));
         }
 
@@ -332,13 +346,17 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
 
         Commands::Predict { stack } => {
             println!("Predicting vulnerability for: {}", stack);
-            let resp = actor.send(BiomindCommand::PredictVulnerability { stack }).await?;
+            let resp = actor
+                .send(BiomindCommand::PredictVulnerability { stack })
+                .await?;
             println!("{}", format_response(resp));
         }
 
         Commands::PredictAnything { target } => {
             println!("Predicting across domains for: {}", target);
-            let resp = actor.send(BiomindCommand::PredictAnything { target }).await?;
+            let resp = actor
+                .send(BiomindCommand::PredictAnything { target })
+                .await?;
             println!("{}", format_response(resp));
         }
 
@@ -348,12 +366,16 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
         }
 
         Commands::PredictMarket { indicator } => {
-            let resp = actor.send(BiomindCommand::PredictMarket { indicator }).await?;
+            let resp = actor
+                .send(BiomindCommand::PredictMarket { indicator })
+                .await?;
             println!("{}", format_response(resp));
         }
 
         Commands::PredictAdoption { technology } => {
-            let resp = actor.send(BiomindCommand::PredictAdoption { technology }).await?;
+            let resp = actor
+                .send(BiomindCommand::PredictAdoption { technology })
+                .await?;
             println!("{}", format_response(resp));
         }
 
@@ -400,18 +422,22 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
 
         Commands::Model { action } => match action {
             ModelCommands::Add { path, name } => {
-                let resp = actor.send(BiomindCommand::RegisterModel { path, name }).await?;
+                let resp = actor
+                    .send(BiomindCommand::RegisterModel { path, name })
+                    .await?;
                 println!("{}", format_response(resp));
             }
             ModelCommands::List => {
                 let resp = actor.send(BiomindCommand::ListModels).await?;
                 println!("{}", format_response(resp));
             }
-        }
+        },
 
         Commands::Lab { action } => match action {
             LabCommands::Build { template_id, name } => {
-                let resp = actor.send(BiomindCommand::LabBuild { template_id, name }).await?;
+                let resp = actor
+                    .send(BiomindCommand::LabBuild { template_id, name })
+                    .await?;
                 println!("{}", format_response(resp));
             }
             LabCommands::List => {
@@ -426,7 +452,7 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
                 let resp = actor.send(BiomindCommand::LabTeardown { lab_id }).await?;
                 println!("{}", format_response(resp));
             }
-        }
+        },
 
         Commands::Pending => {
             let resp = actor.send(BiomindCommand::RequestMetrics).await?;
@@ -434,12 +460,16 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
         }
 
         Commands::Approve { approval_id } => {
-            let resp = actor.send(BiomindCommand::ApproveAction { approval_id }).await?;
+            let resp = actor
+                .send(BiomindCommand::ApproveAction { approval_id })
+                .await?;
             println!("{}", format_response(resp));
         }
 
         Commands::Deny { approval_id } => {
-            let resp = actor.send(BiomindCommand::DenyAction { approval_id }).await?;
+            let resp = actor
+                .send(BiomindCommand::DenyAction { approval_id })
+                .await?;
             println!("{}", format_response(resp));
         }
 
@@ -453,40 +483,50 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
             let scheduler = scheduler::Scheduler::new();
             scheduler.register_defaults().await;
             let scheduler_actor = actor.clone();
-            scheduler.start(move |job| {
-                let scheduler_actor = scheduler_actor.clone();
-                tokio::spawn(async move {
-                    let started = std::time::Instant::now();
-                    let outcome = match job.job_type {
-                        scheduler::JobType::AutonomousLearning => {
-                            scheduler_actor.send(BiomindCommand::RunAutonomousLearning).await.map(|resp| format_response(resp))
-                        }
-                        scheduler::JobType::HealthCheck => {
-                            scheduler_actor.send(BiomindCommand::RequestMetrics).await.map(|resp| format_response(resp))
-                        }
-                        scheduler::JobType::Backup => {
-                            scheduler_actor.send(BiomindCommand::RunBackup).await.map(|resp| format_response(resp))
-                        }
-                        scheduler::JobType::ReportGeneration => {
-                            scheduler_actor.send(BiomindCommand::GenerateReport).await.map(|resp| format_response(resp))
-                        }
-                        scheduler::JobType::DryTestBatch => {
-                            scheduler_actor.send(BiomindCommand::RunNightlyLearnLoop).await.map(|resp| format_response(resp))
-                        }
-                        scheduler::JobType::ProspectScan => {
-                            scheduler_actor.send(BiomindCommand::MineProspect { pattern: "all".to_string() }).await.map(|resp| format_response(resp))
-                        }
-                        _ => Ok(format!("No-op job {}", job.name)),
-                    };
+            scheduler
+                .start(move |job| {
+                    let scheduler_actor = scheduler_actor.clone();
+                    tokio::spawn(async move {
+                        let started = std::time::Instant::now();
+                        let outcome = match job.job_type {
+                            scheduler::JobType::AutonomousLearning => scheduler_actor
+                                .send(BiomindCommand::RunAutonomousLearning)
+                                .await
+                                .map(|resp| format_response(resp)),
+                            scheduler::JobType::HealthCheck => scheduler_actor
+                                .send(BiomindCommand::RequestMetrics)
+                                .await
+                                .map(|resp| format_response(resp)),
+                            scheduler::JobType::Backup => scheduler_actor
+                                .send(BiomindCommand::RunBackup)
+                                .await
+                                .map(|resp| format_response(resp)),
+                            scheduler::JobType::ReportGeneration => scheduler_actor
+                                .send(BiomindCommand::GenerateReport)
+                                .await
+                                .map(|resp| format_response(resp)),
+                            scheduler::JobType::DryTestBatch => scheduler_actor
+                                .send(BiomindCommand::RunNightlyLearnLoop)
+                                .await
+                                .map(|resp| format_response(resp)),
+                            scheduler::JobType::ProspectScan => scheduler_actor
+                                .send(BiomindCommand::MineProspect {
+                                    pattern: "all".to_string(),
+                                })
+                                .await
+                                .map(|resp| format_response(resp)),
+                            _ => Ok(format!("No-op job {}", job.name)),
+                        };
 
-                    scheduler::JobResult {
-                        job_id: job.id,
-                        success: outcome.is_ok(),
-                        message: outcome.unwrap_or_else(|e| e.to_string()),
-                        duration_ms: started.elapsed().as_millis() as u64,
-                    }
+                        scheduler::JobResult {
+                            job_id: job.id,
+                            success: outcome.is_ok(),
+                            message: outcome.unwrap_or_else(|e| e.to_string()),
+                            duration_ms: started.elapsed().as_millis() as u64,
+                        }
+                    })
                 })
-            }).await?;
+                .await?;
             let event_rx = event_tx.subscribe();
             let rate_limiter = std::sync::Arc::new(rate_limiter::RateLimiter::with_defaults());
             let ws_server =
@@ -520,7 +560,11 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
             println!("{}", format_response(resp));
         }
 
-        Commands::HardwareProbe { platform, target, payload } => {
+        Commands::HardwareProbe {
+            platform,
+            target,
+            payload,
+        } => {
             let resp = actor
                 .send(BiomindCommand::HardwareProbe {
                     platform,
@@ -531,7 +575,11 @@ async fn run_cli(cli: Cli, actor: BiomindActor, event_tx: broadcast::Sender<Stri
             println!("{}", format_response(resp));
         }
 
-        Commands::Execute { task_type, target, payload } => {
+        Commands::Execute {
+            task_type,
+            target,
+            payload,
+        } => {
             use actor_model::{SwarmTask, TaskType};
             use serde_json::json;
             use uuid::Uuid;

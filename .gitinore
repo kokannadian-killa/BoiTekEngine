@@ -1,4 +1,5 @@
 # Dependencies & Build artifacts
+target/
 node_modules/
 venv/
 env/
@@ -23,6 +24,9 @@ credentials.*
 config.secret.*
 
 # IDE & Editor files
+.cursor/
+.cursorrules
+.cursor_history/
 .vscode/
 .idea/
 *.swp
@@ -33,6 +37,7 @@ Thumbs.db
 # Logs & Temp
 *.log
 logs/
+.tmp/
 tmp/
 temp/
 
@@ -40,6 +45,8 @@ temp/
 *.orig
 *.bak
 *.tmp
+**/*.rs.bk
+Cargo.lock
 
 # Proprietary-specific (add your custom patterns here)
 *.license

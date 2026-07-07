@@ -5,7 +5,7 @@
 use crate::config::Config;
 use anyhow::Result;
 use futures::StreamExt;
-use log::{info, warn, error, debug};
+use log::{debug, error, info, warn};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -57,7 +57,10 @@ impl LocalAI {
         // Validate connection on startup
         match ai.health_check_with_retry(3).await {
             true => info!("LOCAL AI CONNECTED: {} at {}", ai.model_name, ai.base_url),
-            false => warn!("LOCAL AI OFFLINE: {} at {} — will retry on query", ai.model_name, ai.base_url),
+            false => warn!(
+                "LOCAL AI OFFLINE: {} at {} — will retry on query",
+                ai.model_name, ai.base_url
+            ),
         }
 
         Ok(ai)
@@ -72,7 +75,11 @@ impl LocalAI {
             prompt = prompt
         );
 
-        debug!("AI QUERY: {} chars context, {} chars prompt", context.len(), prompt.len());
+        debug!(
+            "AI QUERY: {} chars context, {} chars prompt",
+            context.len(),
+            prompt.len()
+        );
 
         let body = json!({
             "model": self.model_name,
@@ -87,17 +94,17 @@ impl LocalAI {
         let url = format!("{}/api/generate", self.base_url);
         let start = Instant::now();
 
-        let response = self.client
-            .post(&url)
-            .json(&body)
-            .send()
-            .await?;
+        let response = self.client.post(&url).json(&body).send().await?;
 
         let elapsed = start.elapsed().as_millis();
 
         if response.status().is_success() {
             let ollama_resp: OllamaResponse = response.json().await?;
-            info!("AI RESPONSE: {} chars in {}ms", ollama_resp.response.len(), elapsed);
+            info!(
+                "AI RESPONSE: {} chars in {}ms",
+                ollama_resp.response.len(),
+                elapsed
+            );
             Ok(ollama_resp.response)
         } else {
             let status = response.status();
@@ -114,7 +121,12 @@ impl LocalAI {
                 return true;
             }
             let delay = Duration::from_secs(2u64.pow(attempt));
-            warn!("AI health check failed (attempt {}/{}). Retrying in {}s...", attempt + 1, max_retries, delay.as_secs());
+            warn!(
+                "AI health check failed (attempt {}/{}). Retrying in {}s...",
+                attempt + 1,
+                max_retries,
+                delay.as_secs()
+            );
             tokio::time::sleep(delay).await;
         }
         false
@@ -124,12 +136,20 @@ impl LocalAI {
     pub async fn health_check(&self) -> bool {
         let url = format!("{}/api/tags", self.base_url);
 
-        match self.client.get(&url).timeout(Duration::from_secs(5)).send().await {
+        match self
+            .client
+            .get(&url)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        {
             Ok(response) => {
                 if response.status().is_success() {
                     match response.json::<OllamaTagsResponse>().await {
                         Ok(tags) => {
-                            let available = tags.models.iter().any(|m| m.name == self.model_name || m.name.starts_with(&self.model_name));
+                            let available = tags.models.iter().any(|m| {
+                                m.name == self.model_name || m.name.starts_with(&self.model_name)
+                            });
                             if available {
                                 debug!("AI health: OK — model {} available", self.model_name);
                                 true
@@ -167,7 +187,10 @@ impl LocalAI {
         if response.status().is_success() {
             Ok(format!("Model {} pulled successfully", self.model_name))
         } else {
-            Err(anyhow::anyhow!("Failed to pull model: HTTP {}", response.status()))
+            Err(anyhow::anyhow!(
+                "Failed to pull model: HTTP {}",
+                response.status()
+            ))
         }
     }
 
@@ -176,7 +199,11 @@ impl LocalAI {
     }
 
     /// Streaming query for real-time AI thinking display
-    pub async fn query_streaming(&self, prompt: &str, context: &str) -> Result<impl futures::Stream<Item = Result<String>>> {
+    pub async fn query_streaming(
+        &self,
+        prompt: &str,
+        context: &str,
+    ) -> Result<impl futures::Stream<Item = Result<String>>> {
         let full_prompt = format!(
             "{system}\n\nHYPERGRAPH CONTEXT:\n{context}\n\nUSER QUERY:\n{prompt}",
             system = self.system_prompt,
@@ -196,14 +223,13 @@ impl LocalAI {
 
         let url = format!("{}/api/generate", self.base_url);
 
-        let response = self.client
-            .post(&url)
-            .json(&body)
-            .send()
-            .await?;
+        let response = self.client.post(&url).json(&body).send().await?;
 
         if !response.status().is_success() {
-            return Err(anyhow::anyhow!("Ollama streaming error: HTTP {}", response.status()));
+            return Err(anyhow::anyhow!(
+                "Ollama streaming error: HTTP {}",
+                response.status()
+            ));
         }
 
         let stream = response.bytes_stream().map(|chunk| {

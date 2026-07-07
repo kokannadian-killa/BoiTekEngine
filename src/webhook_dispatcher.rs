@@ -2,17 +2,17 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
+use anyhow::{anyhow, Result};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use chrono::Utc;
+use log::{debug, error, info, warn};
+use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use base64::{engine::general_purpose::STANDARD, Engine as _};
 use tokio::sync::{mpsc, RwLock};
 use tokio::time::{sleep, timeout};
-use serde_json::json;
-use anyhow::{Result, anyhow};
-use log::{info, warn, error, debug};
-use chrono::Utc;
 
 /// Events that can trigger webhooks across the nervous system.
 #[derive(Debug, Clone)]
@@ -109,16 +109,19 @@ pub struct WebhookEndpoint {
 
 #[derive(Debug, Clone)]
 pub enum CircuitState {
-    Closed,      // Normal operation
-    Open,        // Failing, rejecting requests
-    HalfOpen,    // Testing if recovered
+    Closed,   // Normal operation
+    Open,     // Failing, rejecting requests
+    HalfOpen, // Testing if recovered
 }
 
 impl WebhookEndpoint {
     pub fn new(name: &str, url: &str, event_filter: Vec<String>) -> Self {
         let mut headers = HashMap::new();
         headers.insert("Content-Type".to_string(), "application/json".to_string());
-        headers.insert("User-Agent".to_string(), "BIOTEKENGINE-Webhook/1.0.0".to_string());
+        headers.insert(
+            "User-Agent".to_string(),
+            "BIOTEKENGINE-Webhook/1.0.0".to_string(),
+        );
         Self {
             name: name.to_string(),
             url: url.to_string(),
@@ -138,34 +141,51 @@ impl WebhookEndpoint {
     }
 
     pub fn with_auth_token(mut self, token: &str) -> Self {
-        self.headers.insert("Authorization".to_string(), format!("Bearer {}", token));
+        self.headers
+            .insert("Authorization".to_string(), format!("Bearer {}", token));
         self
     }
 
     pub fn with_basic_auth(mut self, user: &str, pass: &str) -> Self {
         let creds = STANDARD.encode(format!("{}:{}", user, pass));
-        self.headers.insert("Authorization".to_string(), format!("Basic {}", creds));
+        self.headers
+            .insert("Authorization".to_string(), format!("Basic {}", creds));
         self
     }
 
     pub fn accepts_event(&self, event_type: &str) -> bool {
-        self.event_filter.contains(&"*".to_string()) || self.event_filter.contains(&event_type.to_string())
+        self.event_filter.contains(&"*".to_string())
+            || self.event_filter.contains(&event_type.to_string())
     }
 }
 
 /// Jira webhook factory: creates issues for findings and alerts.
 pub fn jira_endpoint(base_url: &str, project_key: &str, auth_token: &str) -> WebhookEndpoint {
     let url = format!("{}/rest/api/2/issue", base_url.trim_end_matches('/'));
-    WebhookEndpoint::new("jira", &url, vec!["finding_discovered".to_string(), "approval_required".to_string()])
-        .with_auth_token(auth_token)
-        .with_header("X-Project-Key", project_key)
+    WebhookEndpoint::new(
+        "jira",
+        &url,
+        vec![
+            "finding_discovered".to_string(),
+            "approval_required".to_string(),
+        ],
+    )
+    .with_auth_token(auth_token)
+    .with_header("X-Project-Key", project_key)
 }
 
 /// ServiceNow webhook factory: creates incidents.
 pub fn servicenow_endpoint(instance: &str, auth_token: &str) -> WebhookEndpoint {
-    let url = format!("https://{}.service-now.com/api/now/table/incident", instance);
-    WebhookEndpoint::new("servicenow", &url, vec!["finding_discovered".to_string(), "system_alert".to_string()])
-        .with_auth_token(auth_token)
+    let url = format!(
+        "https://{}.service-now.com/api/now/table/incident",
+        instance
+    );
+    WebhookEndpoint::new(
+        "servicenow",
+        &url,
+        vec!["finding_discovered".to_string(), "system_alert".to_string()],
+    )
+    .with_auth_token(auth_token)
 }
 
 /// Slack webhook factory: posts to channels.
@@ -199,7 +219,10 @@ impl WebhookDispatcher {
     }
 
     pub async fn add_endpoint(&self, endpoint: WebhookEndpoint) {
-        info!("Webhook endpoint registered: {} -> {}", endpoint.name, endpoint.url);
+        info!(
+            "Webhook endpoint registered: {} -> {}",
+            endpoint.name, endpoint.url
+        );
         self.endpoints.write().await.push(endpoint);
     }
 
@@ -208,7 +231,10 @@ impl WebhookDispatcher {
     }
 
     pub async fn dispatch(&self, event: WebhookEvent) -> Result<()> {
-        self.event_tx.send(event).await.map_err(|e| anyhow!("Webhook channel closed: {}", e))
+        self.event_tx
+            .send(event)
+            .await
+            .map_err(|e| anyhow!("Webhook channel closed: {}", e))
     }
 
     pub async fn start_processor(&self) {
@@ -291,12 +317,20 @@ fn event_type_string(event: &WebhookEvent) -> String {
         WebhookEvent::LearningCycleComplete { .. } => "learning_cycle_complete",
         WebhookEvent::BackupComplete { .. } => "backup_complete",
         WebhookEvent::SnapshotCreated { .. } => "snapshot_created",
-    }.to_string()
+    }
+    .to_string()
 }
 
 fn serialize_event(event: &WebhookEvent) -> serde_json::Value {
     match event {
-        WebhookEvent::FindingDiscovered { finding_id, target, severity, title, description, confidence } => json!({
+        WebhookEvent::FindingDiscovered {
+            finding_id,
+            target,
+            severity,
+            title,
+            description,
+            confidence,
+        } => json!({
             "event": "finding_discovered",
             "timestamp": Utc::now().to_rfc3339(),
             "finding_id": finding_id,
@@ -306,7 +340,13 @@ fn serialize_event(event: &WebhookEvent) -> serde_json::Value {
             "description": description,
             "confidence": confidence,
         }),
-        WebhookEvent::PredictionGenerated { prediction_id, technique, target, confidence, description } => json!({
+        WebhookEvent::PredictionGenerated {
+            prediction_id,
+            technique,
+            target,
+            confidence,
+            description,
+        } => json!({
             "event": "prediction_generated",
             "timestamp": Utc::now().to_rfc3339(),
             "prediction_id": prediction_id,
@@ -315,7 +355,12 @@ fn serialize_event(event: &WebhookEvent) -> serde_json::Value {
             "confidence": confidence,
             "description": description,
         }),
-        WebhookEvent::PatchApplied { patch_id, target, status, rollback_available } => json!({
+        WebhookEvent::PatchApplied {
+            patch_id,
+            target,
+            status,
+            rollback_available,
+        } => json!({
             "event": "patch_applied",
             "timestamp": Utc::now().to_rfc3339(),
             "patch_id": patch_id,
@@ -329,7 +374,12 @@ fn serialize_event(event: &WebhookEvent) -> serde_json::Value {
             "patch_id": patch_id,
             "reason": reason,
         }),
-        WebhookEvent::ApprovalRequired { approval_id, action, risk_level, requested_by } => json!({
+        WebhookEvent::ApprovalRequired {
+            approval_id,
+            action,
+            risk_level,
+            requested_by,
+        } => json!({
             "event": "approval_required",
             "timestamp": Utc::now().to_rfc3339(),
             "approval_id": approval_id,
@@ -337,14 +387,23 @@ fn serialize_event(event: &WebhookEvent) -> serde_json::Value {
             "risk_level": risk_level,
             "requested_by": requested_by,
         }),
-        WebhookEvent::ApprovalResolved { approval_id, approved, resolved_by } => json!({
+        WebhookEvent::ApprovalResolved {
+            approval_id,
+            approved,
+            resolved_by,
+        } => json!({
             "event": "approval_resolved",
             "timestamp": Utc::now().to_rfc3339(),
             "approval_id": approval_id,
             "approved": approved,
             "resolved_by": resolved_by,
         }),
-        WebhookEvent::SystemAlert { level, component, message, metric_value } => json!({
+        WebhookEvent::SystemAlert {
+            level,
+            component,
+            message,
+            metric_value,
+        } => json!({
             "event": "system_alert",
             "timestamp": Utc::now().to_rfc3339(),
             "level": level.as_str(),
@@ -352,21 +411,33 @@ fn serialize_event(event: &WebhookEvent) -> serde_json::Value {
             "message": message,
             "metric_value": metric_value,
         }),
-        WebhookEvent::LearningCycleComplete { cycle_id, patterns_learned, predictions_generated } => json!({
+        WebhookEvent::LearningCycleComplete {
+            cycle_id,
+            patterns_learned,
+            predictions_generated,
+        } => json!({
             "event": "learning_cycle_complete",
             "timestamp": Utc::now().to_rfc3339(),
             "cycle_id": cycle_id,
             "patterns_learned": patterns_learned,
             "predictions_generated": predictions_generated,
         }),
-        WebhookEvent::BackupComplete { backup_id, size_mb, integrity_hash } => json!({
+        WebhookEvent::BackupComplete {
+            backup_id,
+            size_mb,
+            integrity_hash,
+        } => json!({
             "event": "backup_complete",
             "timestamp": Utc::now().to_rfc3339(),
             "backup_id": backup_id,
             "size_mb": size_mb,
             "integrity_hash": integrity_hash,
         }),
-        WebhookEvent::SnapshotCreated { snapshot_id, node_count, edge_count } => json!({
+        WebhookEvent::SnapshotCreated {
+            snapshot_id,
+            node_count,
+            edge_count,
+        } => json!({
             "event": "snapshot_created",
             "timestamp": Utc::now().to_rfc3339(),
             "snapshot_id": snapshot_id,

@@ -9,5 +9,7 @@ impl GenesisKernel {
         GenesisKernel { healthy: true }
     }
     pub fn initialize_scope(&mut self, _scope: &str) {}
-    pub fn is_healthy(&self) -> bool { self.healthy }
+    pub fn is_healthy(&self) -> bool {
+        self.healthy
+    }
 }

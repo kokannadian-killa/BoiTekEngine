@@ -2,26 +2,26 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
+use anyhow::Result;
+use log::{debug, info, warn};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sled::Db;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use sled::Db;
-use serde::{Serialize, Deserialize};
-use anyhow::Result;
-use log::{info, debug, warn};
-use serde_json::json;
 
 /// A searchable document in the knowledge index.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchDocument {
     pub id: String,
-    pub doc_type: String,      // "finding", "prediction", "knowledge", "audit", "report"
+    pub doc_type: String, // "finding", "prediction", "knowledge", "audit", "report"
     pub title: String,
     pub content: String,
     pub tags: Vec<String>,
     pub metadata: HashMap<String, String>,
     pub timestamp: String,
-    pub score: f64,            // Relevance score (0.0-1.0)
+    pub score: f64, // Relevance score (0.0-1.0)
 }
 
 /// Inverted index: term -> list of document IDs with frequency.
@@ -47,7 +47,11 @@ impl SearchIndex {
         let index = if let Ok(Some(raw)) = db.get("__inverted_index__") {
             match bincode::deserialize::<InvertedIndex>(&raw) {
                 Ok(idx) => {
-                    info!("SearchIndex loaded: {} terms, {} docs", idx.term_map.len(), idx.doc_count);
+                    info!(
+                        "SearchIndex loaded: {} terms, {} docs",
+                        idx.term_map.len(),
+                        idx.doc_count
+                    );
                     idx
                 }
                 Err(e) => {
@@ -60,7 +64,16 @@ impl SearchIndex {
         };
 
         let mut stop_words = HashSet::new();
-        for word in &["the","a","an","is","are","was","were","be","been","being","have","has","had","do","does","did","will","would","could","should","may","might","must","shall","can","need","dare","ought","used","to","of","in","for","on","with","at","by","from","as","into","through","during","before","after","above","below","between","under","and","but","or","yet","so","if","because","although","though","while","where","when","that","which","who","whom","whose","what","this","these","those","it","its","they","them","their","we","us","our","you","your","he","him","his","she","her","i","me","my","mine"] {
+        for word in &[
+            "the", "a", "an", "is", "are", "was", "were", "be", "been", "being", "have", "has",
+            "had", "do", "does", "did", "will", "would", "could", "should", "may", "might", "must",
+            "shall", "can", "need", "dare", "ought", "used", "to", "of", "in", "for", "on", "with",
+            "at", "by", "from", "as", "into", "through", "during", "before", "after", "above",
+            "below", "between", "under", "and", "but", "or", "yet", "so", "if", "because",
+            "although", "though", "while", "where", "when", "that", "which", "who", "whom",
+            "whose", "what", "this", "these", "those", "it", "its", "they", "them", "their", "we",
+            "us", "our", "you", "your", "he", "him", "his", "she", "her", "i", "me", "my", "mine",
+        ] {
             stop_words.insert(word.to_string());
         }
 
@@ -73,7 +86,12 @@ impl SearchIndex {
 
     /// Tokenize and index a document.
     pub async fn index_document(&self, doc: &SearchDocument) -> Result<()> {
-        let tokens = self.tokenize(&format!("{} {} {}", doc.title, doc.content, doc.tags.join(" ")));
+        let tokens = self.tokenize(&format!(
+            "{} {} {}",
+            doc.title,
+            doc.content,
+            doc.tags.join(" ")
+        ));
 
         let mut term_freqs: HashMap<String, u32> = HashMap::new();
         for token in tokens {
@@ -127,7 +145,11 @@ impl SearchIndex {
             }
             if part == "not" || part == "!" || part == "-" {
                 if i + 1 < parts.len() {
-                    excluded.push(parts[i + 1].trim_matches(|c| c == '"' || c == '\'').to_string());
+                    excluded.push(
+                        parts[i + 1]
+                            .trim_matches(|c| c == '"' || c == '\'')
+                            .to_string(),
+                    );
                     i += 2;
                     continue;
                 }
@@ -167,7 +189,8 @@ impl SearchIndex {
                 for (doc_id, freq) in entries {
                     let tf = *freq as f64;
                     let idf = (idx.doc_count as f64 / (entries.len() as f64 + 1.0)).ln();
-                    *scores.entry(doc_id.clone()).or_insert(0.0) += tf * idf * 2.0; // Required terms weighted higher
+                    *scores.entry(doc_id.clone()).or_insert(0.0) += tf * idf * 2.0;
+                    // Required terms weighted higher
                 }
             }
         }
@@ -321,7 +344,6 @@ impl SearchIndex {
             .map(|s| s.to_string())
             .collect()
     }
-
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -330,4 +352,3 @@ pub struct IndexStats {
     pub documents: u64,
     pub total_indexed: u64,
 }
-

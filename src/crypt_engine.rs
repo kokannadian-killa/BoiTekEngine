@@ -6,11 +6,11 @@ use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
 };
-use sha2::{Sha256, Digest};
-use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
-use rand::RngCore;
 use anyhow::Result;
-use log::{info, debug, error};
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use log::{debug, error, info};
+use rand::RngCore;
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
 
@@ -48,14 +48,20 @@ impl CryptEngine {
                 fs::create_dir_all(parent)?;
             }
             fs::write(key_path, &encoded)?;
-            fs::set_permissions(key_path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+            fs::set_permissions(
+                key_path,
+                std::os::unix::fs::PermissionsExt::from_mode(0o600),
+            )?;
 
             info!("CRYPT: Master key saved to {} (permissions 0600)", key_path);
             key
         };
 
         if key.len() != 32 {
-            return Err(anyhow::anyhow!("Master key must be exactly 32 bytes (256 bits), got {}", key.len()));
+            return Err(anyhow::anyhow!(
+                "Master key must be exactly 32 bytes (256 bits), got {}",
+                key.len()
+            ));
         }
 
         let cipher = Aes256Gcm::new_from_slice(&key)
@@ -65,9 +71,15 @@ impl CryptEngine {
         hasher.update(&key);
         let fingerprint = format!("{:x}", hasher.finalize())[..16].to_string();
 
-        info!("CRYPT: Engine initialized. Key fingerprint: {}", fingerprint);
+        info!(
+            "CRYPT: Engine initialized. Key fingerprint: {}",
+            fingerprint
+        );
 
-        Ok(CryptEngine { cipher, key_fingerprint: fingerprint })
+        Ok(CryptEngine {
+            cipher,
+            key_fingerprint: fingerprint,
+        })
     }
 
     /// Encrypt arbitrary data. Returns a sealed blob.
@@ -76,15 +88,21 @@ impl CryptEngine {
         rand::thread_rng().fill_bytes(&mut nonce_bytes);
         let nonce = Nonce::from_slice(&nonce_bytes);
 
-        let ciphertext = self.cipher
+        let ciphertext = self
+            .cipher
             .encrypt(nonce, plaintext)
             .map_err(|e| anyhow::anyhow!("Encryption failed: {:?}", e))?;
 
         // ciphertext includes the 16-byte GCM tag appended
-        let tag = ciphertext[ciphertext.len()-16..].to_vec();
-        let ct = ciphertext[..ciphertext.len()-16].to_vec();
+        let tag = ciphertext[ciphertext.len() - 16..].to_vec();
+        let ct = ciphertext[..ciphertext.len() - 16].to_vec();
 
-        debug!("CRYPT: Encrypted {} bytes -> {} bytes (nonce: {})", plaintext.len(), ct.len(), BASE64.encode(&nonce_bytes));
+        debug!(
+            "CRYPT: Encrypted {} bytes -> {} bytes (nonce: {})",
+            plaintext.len(),
+            ct.len(),
+            BASE64.encode(&nonce_bytes)
+        );
 
         Ok(EncryptedBlob {
             ciphertext: ct,
@@ -101,11 +119,15 @@ impl CryptEngine {
         let mut full_ct = blob.ciphertext.clone();
         full_ct.extend_from_slice(&blob.tag);
 
-        let plaintext = self.cipher
-            .decrypt(nonce, full_ct.as_ref())
-            .map_err(|e| anyhow::anyhow!("Decryption failed — data tampered or wrong key: {:?}", e))?;
+        let plaintext = self.cipher.decrypt(nonce, full_ct.as_ref()).map_err(|e| {
+            anyhow::anyhow!("Decryption failed — data tampered or wrong key: {:?}", e)
+        })?;
 
-        debug!("CRYPT: Decrypted {} bytes -> {} bytes", blob.ciphertext.len(), plaintext.len());
+        debug!(
+            "CRYPT: Decrypted {} bytes -> {} bytes",
+            blob.ciphertext.len(),
+            plaintext.len()
+        );
 
         Ok(plaintext)
     }
@@ -121,14 +143,21 @@ impl CryptEngine {
     pub fn unseal(&self, encoded: &str) -> Result<Vec<u8>> {
         let combined = BASE64.decode(encoded)?;
         if combined.len() < 28 {
-            return Err(anyhow::anyhow!("Sealed data too short: {} bytes (need at least 28)", combined.len()));
+            return Err(anyhow::anyhow!(
+                "Sealed data too short: {} bytes (need at least 28)",
+                combined.len()
+            ));
         }
 
         let nonce = combined[..12].to_vec();
         let tag = combined[12..28].to_vec();
         let ciphertext = combined[28..].to_vec();
 
-        let blob = EncryptedBlob { ciphertext, nonce, tag };
+        let blob = EncryptedBlob {
+            ciphertext,
+            nonce,
+            tag,
+        };
         self.decrypt(&blob)
     }
 
@@ -142,7 +171,9 @@ impl CryptEngine {
         hasher.finalize().to_vec()
     }
 
-    pub fn fingerprint(&self) -> &str { &self.key_fingerprint }
+    pub fn fingerprint(&self) -> &str {
+        &self.key_fingerprint
+    }
 
     /// Rotate master key — re-encrypts all data with a new key
     pub fn rotate_key(&self, key_path: &str) -> Result<String> {
@@ -155,7 +186,10 @@ impl CryptEngine {
         let backup_path = format!("{}.backup.{}", key_path, chrono::Utc::now().timestamp());
         fs::copy(key_path, &backup_path)?;
         fs::write(key_path, &encoded)?;
-        fs::set_permissions(key_path, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        fs::set_permissions(
+            key_path,
+            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+        )?;
 
         info!("CRYPT: Key rotated. Old key backed up to {}", backup_path);
         Ok(backup_path)

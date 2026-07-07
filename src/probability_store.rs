@@ -11,9 +11,7 @@ use sled::Db;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{
-    OutcomeRecord, ProbabilitySeed, ProbabilityTree, ProbabilityVein, SeedProposal,
-};
+use super::{OutcomeRecord, ProbabilitySeed, ProbabilityTree, ProbabilityVein, SeedProposal};
 
 const VEIN_PREFIX: &[u8] = b"vein:";
 const SEED_PREFIX: &[u8] = b"seed:";
@@ -212,10 +210,8 @@ mod tests {
     use crate::probability_mining::{VeinStatus, VeinType};
 
     fn temp_store() -> (PathBuf, ProbabilityStore) {
-        let path = std::env::temp_dir().join(format!(
-            "biotek-probability-{}.sled",
-            uuid::Uuid::new_v4()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("biotek-probability-{}.sled", uuid::Uuid::new_v4()));
         let store = ProbabilityStore::open(&path).expect("open store");
         (path, store)
     }
@@ -269,9 +265,7 @@ mod tests {
 
     #[test]
     fn round_trip_proposal_and_outcome() {
-        use crate::probability_mining::{
-            ProposalStatus, SeedAction, SeedRisk, VeinType,
-        };
+        use crate::probability_mining::{ProposalStatus, SeedAction, SeedRisk, VeinType};
 
         let (_path, store) = temp_store();
 
@@ -291,7 +285,8 @@ mod tests {
         store.save_proposal(&proposal).unwrap();
         assert_eq!(store.proposal_count().unwrap(), 1);
         assert_eq!(
-            store.get_proposal("proposal-test-1")
+            store
+                .get_proposal("proposal-test-1")
                 .unwrap()
                 .unwrap()
                 .vein_id,
@@ -310,7 +305,13 @@ mod tests {
         };
         store.outcome_record(&outcome).unwrap();
         assert_eq!(store.outcome_count().unwrap(), 1);
-        assert!(store.get_outcome("outcome-test-1").unwrap().unwrap().success);
+        assert!(
+            store
+                .get_outcome("outcome-test-1")
+                .unwrap()
+                .unwrap()
+                .success
+        );
 
         let counts = store.counts().unwrap();
         assert_eq!(counts.proposals, 1);

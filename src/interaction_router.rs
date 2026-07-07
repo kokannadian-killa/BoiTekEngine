@@ -85,10 +85,7 @@ impl InteractionRouter {
                     .and_then(|v| v.as_str())
                     .unwrap_or(&target)
                     .to_string(),
-                limit: payload
-                    .get("limit")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(10) as usize,
+                limit: payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize,
             },
             "prospects" => BiomindCommand::FindProspects,
             "predict" => BiomindCommand::PredictVulnerability {
@@ -110,32 +107,95 @@ impl InteractionRouter {
                 hash: target.to_string(),
             },
             "noosphere_ingest" => BiomindCommand::NoosphereIngest {
-                domain: payload.get("domain").and_then(|v| v.as_str()).unwrap_or("cyber").to_string(),
-                source: payload.get("source").and_then(|v| v.as_str()).unwrap_or("api").to_string(),
-                payload: payload.get("payload").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                intensity: payload.get("intensity").and_then(|v| v.as_f64()).unwrap_or(0.5),
+                domain: payload
+                    .get("domain")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("cyber")
+                    .to_string(),
+                source: payload
+                    .get("source")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("api")
+                    .to_string(),
+                payload: payload
+                    .get("payload")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                intensity: payload
+                    .get("intensity")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.5),
             },
             "metamorphose" => BiomindCommand::Metamorphose {
-                personality: payload.get("personality").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                trigger: payload.get("trigger").and_then(|v| v.as_str()).unwrap_or("manual").to_string(),
+                personality: payload
+                    .get("personality")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                trigger: payload
+                    .get("trigger")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("manual")
+                    .to_string(),
             },
             "symbio_register" => BiomindCommand::SymbioRegister {
-                name: payload.get("name").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                endpoint: payload.get("endpoint").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                partner_type: payload.get("partner_type").and_then(|v| v.as_str()).unwrap_or("GenericApi").to_string(),
-                capabilities: payload.get("capabilities").and_then(|v| v.as_array()).map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                name: payload
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                endpoint: payload
+                    .get("endpoint")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                partner_type: payload
+                    .get("partner_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("GenericApi")
+                    .to_string(),
+                capabilities: payload
+                    .get("capabilities")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             },
-            "symbio_handshake" => BiomindCommand::SymbioHandshake { partner_id: target.to_string() },
+            "symbio_handshake" => BiomindCommand::SymbioHandshake {
+                partner_id: target.to_string(),
+            },
             "symbio_fuse" => BiomindCommand::SymbioFuse {
                 partner_id: target.to_string(),
-                payload: payload.get("payload").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                payload: payload
+                    .get("payload")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
             },
-            "symbio_drift" => BiomindCommand::SymbioDrift { partner_id: target.to_string() },
+            "symbio_drift" => BiomindCommand::SymbioDrift {
+                partner_id: target.to_string(),
+            },
             "symbio_status" => BiomindCommand::SymbioStatus,
             "aesthetic_judge" => BiomindCommand::AestheticJudge {
-                subject: payload.get("subject").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                subject_type: payload.get("subject_type").and_then(|v| v.as_str()).unwrap_or("Algorithm").to_string(),
-                code: payload.get("code").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                subject: payload
+                    .get("subject")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                subject_type: payload
+                    .get("subject_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Algorithm")
+                    .to_string(),
+                code: payload
+                    .get("code")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
             },
             "mine" | "mine_probability" => {
                 let domain = payload
@@ -176,32 +236,82 @@ impl InteractionRouter {
             "vein_list" | "vein-list" => BiomindCommand::VeinList,
             "seed_list" | "seed-list" => BiomindCommand::SeedList,
             "generate_scripture" => BiomindCommand::GenerateScripture {
-                event_type: payload.get("event_type").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                event_data: payload.get("event_data").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                entities: payload.get("entities").and_then(|v| v.as_array()).map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                event_type: payload
+                    .get("event_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                event_data: payload
+                    .get("event_data")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                entities: payload
+                    .get("entities")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             },
             "liminal_record" => BiomindCommand::LiminalRecord {
-                event_type: payload.get("event_type").and_then(|v| v.as_str()).unwrap_or("click").to_string(),
-                target: payload.get("target").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                duration_ms: payload.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0),
+                event_type: payload
+                    .get("event_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("click")
+                    .to_string(),
+                target: payload
+                    .get("target")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                duration_ms: payload
+                    .get("duration_ms")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0),
                 metadata: payload.get("metadata").cloned().unwrap_or(json!({})),
             },
             "model_add" => BiomindCommand::RegisterModel {
                 path: target.to_string(),
-                name: payload.get("name").and_then(|v| v.as_str()).map(String::from),
+                name: payload
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(String::from),
             },
             "lab_build" => BiomindCommand::LabBuild {
-                template_id: payload.get("template_id").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                name: payload.get("name").and_then(|v| v.as_str()).unwrap_or("lab").to_string(),
+                template_id: payload
+                    .get("template_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                name: payload
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("lab")
+                    .to_string(),
             },
             "lab_list" => BiomindCommand::LabList,
             "lab_status" => BiomindCommand::LabStatus,
             "lab_teardown" => BiomindCommand::LabTeardown {
-                lab_id: payload.get("lab_id").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
+                lab_id: payload
+                    .get("lab_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
             },
             "holo_peer_action" => BiomindCommand::HoloPeerAction {
-                peer_id: payload.get("peer").and_then(|v| v.as_str()).unwrap_or(&target).to_string(),
-                action: payload.get("peer_action").and_then(|v| v.as_str()).unwrap_or("inspect").to_string(),
+                peer_id: payload
+                    .get("peer")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&target)
+                    .to_string(),
+                action: payload
+                    .get("peer_action")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("inspect")
+                    .to_string(),
             },
             "pos_audit" => BiomindCommand::PosAudit {
                 target: target.to_string(),
@@ -262,7 +372,9 @@ impl InteractionRouter {
         match resp {
             BiomindResponse::Success(msg) => json!({ "status": "ok", "message": msg }),
             BiomindResponse::Error(msg) => json!({ "status": "error", "message": msg }),
-            BiomindResponse::StateSnapshot(s) => json!({ "status": "ok", "type": "state", "data": s }),
+            BiomindResponse::StateSnapshot(s) => {
+                json!({ "status": "ok", "type": "state", "data": s })
+            }
             BiomindResponse::MetricsSnapshot(m) => {
                 json!({ "status": "ok", "type": "metrics", "data": m })
             }
@@ -289,9 +401,15 @@ impl InteractionRouter {
                 })
             }
             BiomindResponse::TaskCompleted(t) => json!({ "status": "ok", "task": t }),
-            BiomindResponse::HoloSnapshot(s) => json!({ "status": "ok", "type": "holo_update", "data": s }),
-            BiomindResponse::LabStatusSnapshot(s) => json!({ "status": "ok", "type": "lab_status", "data": s }),
-            BiomindResponse::PredictionText(text) => json!({ "status": "ok", "type": "prediction_text", "text": text }),
+            BiomindResponse::HoloSnapshot(s) => {
+                json!({ "status": "ok", "type": "holo_update", "data": s })
+            }
+            BiomindResponse::LabStatusSnapshot(s) => {
+                json!({ "status": "ok", "type": "lab_status", "data": s })
+            }
+            BiomindResponse::PredictionText(text) => {
+                json!({ "status": "ok", "type": "prediction_text", "text": text })
+            }
             BiomindResponse::Pong => json!({ "status": "ok", "pong": true }),
         }
     }
@@ -377,11 +495,6 @@ fn parse_task_type(s: &str) -> TaskType {
 }
 
 pub fn route_and_log(source: InteractionSource, action: &str, target: &str) -> BiomindCommand {
-    log::debug!(
-        "routing {:?} action={} target={}",
-        source,
-        action,
-        target
-    );
+    log::debug!("routing {:?} action={} target={}", source, action, target);
     InteractionRouter::from_action(source, action, target, &json!({}))
 }

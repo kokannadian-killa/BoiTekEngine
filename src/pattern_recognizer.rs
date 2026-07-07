@@ -2,12 +2,12 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use crate::hypergraph_cortex::{HypergraphCortex, CortexNode, Finding};
+use crate::hypergraph_cortex::{CortexNode, Finding, HypergraphCortex};
 use crate::knowledge_taxonomy::KnowledgeTaxonomy;
 use anyhow::Result;
-use log::{info, debug};
-use serde::{Serialize, Deserialize};
 use chrono::Datelike;
+use log::{debug, info};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -32,13 +32,13 @@ pub struct Pattern {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum PatternType {
-    TemporalCycle,      // Repeats over time (seasonal, weekly, etc.)
-    CausalChain,        // A -> B -> C causality
-    AnalogicalMatch,    // Similar structure across domains
-    EmergentBehavior,   // Complex system behavior
-    PhaseTransition,    // Sudden state change
-    FeedbackLoop,       // Self-reinforcing cycle
-    FractalStructure,   // Self-similar at different scales
+    TemporalCycle,    // Repeats over time (seasonal, weekly, etc.)
+    CausalChain,      // A -> B -> C causality
+    AnalogicalMatch,  // Similar structure across domains
+    EmergentBehavior, // Complex system behavior
+    PhaseTransition,  // Sudden state change
+    FeedbackLoop,     // Self-reinforcing cycle
+    FractalStructure, // Self-similar at different scales
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,15 +58,31 @@ pub struct PatternRecognizer {
 impl PatternRecognizer {
     pub fn new() -> Self {
         let mut mappings = HashMap::new();
-        mappings.insert("security".to_string(), vec![
-            "market".to_string(), "social".to_string(), "biology".to_string(), "physics".to_string()
-        ]);
-        mappings.insert("market".to_string(), vec![
-            "security".to_string(), "social".to_string(), "ecology".to_string()
-        ]);
-        mappings.insert("social".to_string(), vec![
-            "security".to_string(), "market".to_string(), "epidemiology".to_string()
-        ]);
+        mappings.insert(
+            "security".to_string(),
+            vec![
+                "market".to_string(),
+                "social".to_string(),
+                "biology".to_string(),
+                "physics".to_string(),
+            ],
+        );
+        mappings.insert(
+            "market".to_string(),
+            vec![
+                "security".to_string(),
+                "social".to_string(),
+                "ecology".to_string(),
+            ],
+        );
+        mappings.insert(
+            "social".to_string(),
+            vec![
+                "security".to_string(),
+                "market".to_string(),
+                "epidemiology".to_string(),
+            ],
+        );
 
         PatternRecognizer {
             patterns: Vec::new(),
@@ -93,15 +109,24 @@ impl PatternRecognizer {
         new_patterns.extend(emergent);
 
         self.patterns.extend(new_patterns.clone());
-        info!("PATTERN: Extracted {} new patterns from hypergraph", new_patterns.len());
+        info!(
+            "PATTERN: Extracted {} new patterns from hypergraph",
+            new_patterns.len()
+        );
         new_patterns
     }
 
     /// Find cross-domain analogies
-    pub fn find_cross_domain_analogies(&self, source_domain: &str, target_domain: &str) -> Vec<CrossDomainInsight> {
+    pub fn find_cross_domain_analogies(
+        &self,
+        source_domain: &str,
+        target_domain: &str,
+    ) -> Vec<CrossDomainInsight> {
         let mut insights = Vec::new();
 
-        let source_patterns: Vec<_> = self.patterns.iter()
+        let source_patterns: Vec<_> = self
+            .patterns
+            .iter()
             .filter(|p| p.source_domain == source_domain)
             .collect();
 
@@ -115,7 +140,10 @@ impl PatternRecognizer {
                 confidence: pattern.confidence * 0.8,
                 action_items: vec![
                     format!("Monitor {} for similar pattern emergence", target_domain),
-                    format!("Apply {} mitigation strategy to {}", source_domain, target_domain),
+                    format!(
+                        "Apply {} mitigation strategy to {}",
+                        source_domain, target_domain
+                    ),
                 ],
             });
         }
@@ -125,7 +153,9 @@ impl PatternRecognizer {
 
     /// Detect fractal patterns — self-similar structures at different scales
     pub fn detect_fractals(&self, data: &[f64]) -> Option<Pattern> {
-        if data.len() < 8 { return None; }
+        if data.len() < 8 {
+            return None;
+        }
 
         // Check for self-similarity at different scales
         let scale1: Vec<f64> = data.iter().step_by(2).cloned().collect();
@@ -139,7 +169,10 @@ impl PatternRecognizer {
                 pattern_type: PatternType::FractalStructure,
                 source_domain: "unknown".to_string(),
                 target_domain: "unknown".to_string(),
-                description: format!("Fractal structure detected (correlation: {:.2})", correlation),
+                description: format!(
+                    "Fractal structure detected (correlation: {:.2})",
+                    correlation
+                ),
                 confidence: correlation,
                 frequency: 1,
                 examples: vec!["self_similar_at_multiple_scales".to_string()],
@@ -166,7 +199,10 @@ impl PatternRecognizer {
                     pattern_type: PatternType::PhaseTransition,
                     source_domain: "unknown".to_string(),
                     target_domain: "unknown".to_string(),
-                    description: format!("Phase transition detected: {:.2} -> {:.2}", before, after),
+                    description: format!(
+                        "Phase transition detected: {:.2} -> {:.2}",
+                        before, after
+                    ),
                     confidence: 0.85,
                     frequency: 1,
                     examples: vec![format!("t={:.0}", window[2].0)],
@@ -181,7 +217,9 @@ impl PatternRecognizer {
 
     fn detect_temporal_cycles(&self, cortex: &HypergraphCortex) -> Option<Pattern> {
         let findings = cortex.get_all_findings();
-        if findings.len() < 10 { return None; }
+        if findings.len() < 10 {
+            return None;
+        }
 
         // Group findings by day of week
         let mut day_counts = [0; 7];
@@ -190,7 +228,12 @@ impl PatternRecognizer {
             day_counts[weekday] += 1;
         }
 
-        let max_day = day_counts.iter().enumerate().max_by_key(|(_, c)| *c).map(|(i, _)| i).unwrap_or(0);
+        let max_day = day_counts
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, c)| *c)
+            .map(|(i, _)| i)
+            .unwrap_or(0);
         let max_count = day_counts[max_day];
         let total: usize = day_counts.iter().sum();
 
@@ -217,9 +260,18 @@ impl PatternRecognizer {
         let findings = cortex.get_all_findings();
 
         // Find chains: Recon -> Exploit -> Persistence
-        let recon = findings.iter().filter(|f| f.title.contains("recon") || f.title.contains("scan")).count();
-        let exploit = findings.iter().filter(|f| f.title.contains("exploit") || f.title.contains("RCE")).count();
-        let persist = findings.iter().filter(|f| f.title.contains("persist") || f.title.contains("backdoor")).count();
+        let recon = findings
+            .iter()
+            .filter(|f| f.title.contains("recon") || f.title.contains("scan"))
+            .count();
+        let exploit = findings
+            .iter()
+            .filter(|f| f.title.contains("exploit") || f.title.contains("RCE"))
+            .count();
+        let persist = findings
+            .iter()
+            .filter(|f| f.title.contains("persist") || f.title.contains("backdoor"))
+            .count();
 
         if recon > 0 && exploit > 0 {
             chains.push(Pattern {
@@ -227,7 +279,10 @@ impl PatternRecognizer {
                 pattern_type: PatternType::CausalChain,
                 source_domain: "security".to_string(),
                 target_domain: "security".to_string(),
-                description: format!("Kill chain detected: Recon({}) -> Exploit({}) -> Persist({})", recon, exploit, persist),
+                description: format!(
+                    "Kill chain detected: Recon({}) -> Exploit({}) -> Persist({})",
+                    recon, exploit, persist
+                ),
                 confidence: 0.8,
                 frequency: recon.min(exploit),
                 examples: vec!["apt_lifecycle".to_string()],
@@ -256,7 +311,10 @@ impl PatternRecognizer {
                     pattern_type: PatternType::EmergentBehavior,
                     source_domain: "security".to_string(),
                     target_domain: "security".to_string(),
-                    description: format!("Emergent behavior: {} findings clustered on {}", count, target),
+                    description: format!(
+                        "Emergent behavior: {} findings clustered on {}",
+                        count, target
+                    ),
                     confidence: (count as f64 / 10.0).min(0.95),
                     frequency: count,
                     examples: vec![target.clone()],
@@ -291,7 +349,9 @@ impl PatternRecognizer {
     }
 
     fn pearson_correlation(a: &[f64], b: &[f64]) -> f64 {
-        if a.len() != b.len() || a.len() < 2 { return 0.0; }
+        if a.len() != b.len() || a.len() < 2 {
+            return 0.0;
+        }
         let n = a.len() as f64;
         let sum_a: f64 = a.iter().sum();
         let sum_b: f64 = b.iter().sum();
@@ -302,19 +362,30 @@ impl PatternRecognizer {
         let numerator = n * sum_ab - sum_a * sum_b;
         let denominator = ((n * sum_a_sq - sum_a * sum_a) * (n * sum_b_sq - sum_b * sum_b)).sqrt();
 
-        if denominator == 0.0 { 0.0 } else { numerator / denominator }
+        if denominator == 0.0 {
+            0.0
+        } else {
+            numerator / denominator
+        }
     }
 
     fn std_dev(data: &[f64]) -> f64 {
-        if data.len() < 2 { return 0.0; }
+        if data.len() < 2 {
+            return 0.0;
+        }
         let mean = data.iter().sum::<f64>() / data.len() as f64;
         let variance = data.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / data.len() as f64;
         variance.sqrt()
     }
 
-    pub fn get_patterns(&self) -> &[Pattern] { &self.patterns }
+    pub fn get_patterns(&self) -> &[Pattern] {
+        &self.patterns
+    }
 
     pub fn get_patterns_by_type(&self, ptype: PatternType) -> Vec<&Pattern> {
-        self.patterns.iter().filter(|p| std::mem::discriminant(&p.pattern_type) == std::mem::discriminant(&ptype)).collect()
+        self.patterns
+            .iter()
+            .filter(|p| std::mem::discriminant(&p.pattern_type) == std::mem::discriminant(&ptype))
+            .collect()
     }
 }

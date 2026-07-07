@@ -26,7 +26,9 @@ impl GuiLayoutRegistry {
     pub fn open(data_dir: &str) -> Result<Self> {
         let path = std::path::Path::new(data_dir).join("gui_layout");
         std::fs::create_dir_all(&path)?;
-        Ok(GuiLayoutRegistry { db: sled::open(path)? })
+        Ok(GuiLayoutRegistry {
+            db: sled::open(path)?,
+        })
     }
 
     pub fn add_tab(

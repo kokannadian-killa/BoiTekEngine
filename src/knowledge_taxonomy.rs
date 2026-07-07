@@ -1,6 +1,6 @@
 use crate::config::Config;
 use crate::hypergraph_cortex::Finding;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 use sled::Db;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

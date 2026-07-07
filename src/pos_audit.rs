@@ -88,7 +88,10 @@ impl PosAuditSection {
                 f.pci_relevant
             ));
         }
-        out.push_str(&format!("\n### PCI Summary\n```json\n{}\n```\n", self.pci_summary));
+        out.push_str(&format!(
+            "\n### PCI Summary\n```json\n{}\n```\n",
+            self.pci_summary
+        ));
         out
     }
 }
@@ -158,7 +161,10 @@ impl PosAudit {
                 new_ids.push(self.record_finding(
                     terminal_id,
                     "stale_terminal",
-                    &format!("No transactions in {} hours — possible offline skimmer", stale_hours),
+                    &format!(
+                        "No transactions in {} hours — possible offline skimmer",
+                        stale_hours
+                    ),
                     PosSeverity::Low,
                     false,
                 ));

@@ -4,17 +4,17 @@
 // Unauthorized access, use, or distribution is strictly prohibited.
 // Violators will be prosecuted to the fullest extent of the law.
 
+use anyhow::Result;
+use chrono::Utc;
+use log::{error, info, warn};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::RwLock;
 use tokio::time::interval;
-use anyhow::Result;
-use log::{info, error, warn};
-use chrono::Utc;
 
 /// Prometheus-compatible metrics exporter.
 /// Serves /metrics in text format for scraping by Prometheus, Grafana, Datadog, etc.
@@ -50,7 +50,7 @@ pub struct MetricsRegistry {
     pub vault_entries: AtomicU64,
     pub pending_approvals: AtomicU64,
     pub swarm_agents_active: AtomicU64,
-    pub cpu_load_percent: AtomicU64,      // scaled by 100 (e.g., 1234 = 12.34%)
+    pub cpu_load_percent: AtomicU64, // scaled by 100 (e.g., 1234 = 12.34%)
     pub memory_used_mb: AtomicU64,
     pub disk_used_gb: AtomicU64,
 
@@ -147,15 +147,18 @@ impl MetricsRegistry {
     }
 
     pub fn set_pending_approvals(&self, count: usize) {
-        self.pending_approvals.store(count as u64, Ordering::Relaxed);
+        self.pending_approvals
+            .store(count as u64, Ordering::Relaxed);
     }
 
     pub fn set_swarm_active(&self, count: usize) {
-        self.swarm_agents_active.store(count as u64, Ordering::Relaxed);
+        self.swarm_agents_active
+            .store(count as u64, Ordering::Relaxed);
     }
 
     pub fn set_system_vitals(&self, cpu_percent: f64, memory_mb: u64, disk_gb: u64) {
-        self.cpu_load_percent.store((cpu_percent * 100.0) as u64, Ordering::Relaxed);
+        self.cpu_load_percent
+            .store((cpu_percent * 100.0) as u64, Ordering::Relaxed);
         self.memory_used_mb.store(memory_mb, Ordering::Relaxed);
         self.disk_used_gb.store(disk_gb, Ordering::Relaxed);
     }
@@ -175,35 +178,163 @@ impl MetricsRegistry {
             };
         }
 
-        metric!("biotekengine_build_info", "Build metadata", "gauge", format!("1\nversion=\"{}\"", version));
-        metric!("biotekengine_uptime_seconds", "Process uptime", "counter", uptime_secs);
+        metric!(
+            "biotekengine_build_info",
+            "Build metadata",
+            "gauge",
+            format!("1\nversion=\"{}\"", version)
+        );
+        metric!(
+            "biotekengine_uptime_seconds",
+            "Process uptime",
+            "counter",
+            uptime_secs
+        );
 
         // Counters
-        metric!("biotekengine_commands_executed_total", "Total commands processed", "counter", self.commands_executed.load(Ordering::Relaxed));
-        metric!("biotekengine_findings_discovered_total", "Total findings discovered", "counter", self.findings_discovered.load(Ordering::Relaxed));
-        metric!("biotekengine_predictions_generated_total", "Total predictions generated", "counter", self.predictions_generated.load(Ordering::Relaxed));
-        metric!("biotekengine_ai_queries_total", "Total AI queries", "counter", self.ai_queries_total.load(Ordering::Relaxed));
-        metric!("biotekengine_ai_queries_failed_total", "Failed AI queries", "counter", self.ai_queries_failed.load(Ordering::Relaxed));
-        metric!("biotekengine_errors_total", "Total errors", "counter", self.errors_total.load(Ordering::Relaxed));
-        metric!("biotekengine_webhooks_dispatched_total", "Webhooks dispatched", "counter", self.webhooks_dispatched.load(Ordering::Relaxed));
-        metric!("biotekengine_webhooks_failed_total", "Failed webhooks", "counter", self.webhooks_failed.load(Ordering::Relaxed));
-        metric!("biotekengine_alerts_sent_total", "Alerts sent", "counter", self.alerts_sent.load(Ordering::Relaxed));
-        metric!("biotekengine_patches_applied_total", "Patches applied", "counter", self.patches_applied.load(Ordering::Relaxed));
-        metric!("biotekengine_patches_rolled_back_total", "Patches rolled back", "counter", self.patches_rolled_back.load(Ordering::Relaxed));
-        metric!("biotekengine_dry_tests_run_total", "Dry tests executed", "counter", self.dry_tests_run.load(Ordering::Relaxed));
-        metric!("biotekengine_learning_cycles_total", "Autonomous learning cycles", "counter", self.learning_cycles.load(Ordering::Relaxed));
-        metric!("biotekengine_snapshots_created_total", "Hypergraph snapshots", "counter", self.snapshots_created.load(Ordering::Relaxed));
-        metric!("biotekengine_backups_completed_total", "Encrypted backups", "counter", self.backups_completed.load(Ordering::Relaxed));
+        metric!(
+            "biotekengine_commands_executed_total",
+            "Total commands processed",
+            "counter",
+            self.commands_executed.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_findings_discovered_total",
+            "Total findings discovered",
+            "counter",
+            self.findings_discovered.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_predictions_generated_total",
+            "Total predictions generated",
+            "counter",
+            self.predictions_generated.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_ai_queries_total",
+            "Total AI queries",
+            "counter",
+            self.ai_queries_total.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_ai_queries_failed_total",
+            "Failed AI queries",
+            "counter",
+            self.ai_queries_failed.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_errors_total",
+            "Total errors",
+            "counter",
+            self.errors_total.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_webhooks_dispatched_total",
+            "Webhooks dispatched",
+            "counter",
+            self.webhooks_dispatched.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_webhooks_failed_total",
+            "Failed webhooks",
+            "counter",
+            self.webhooks_failed.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_alerts_sent_total",
+            "Alerts sent",
+            "counter",
+            self.alerts_sent.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_patches_applied_total",
+            "Patches applied",
+            "counter",
+            self.patches_applied.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_patches_rolled_back_total",
+            "Patches rolled back",
+            "counter",
+            self.patches_rolled_back.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_dry_tests_run_total",
+            "Dry tests executed",
+            "counter",
+            self.dry_tests_run.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_learning_cycles_total",
+            "Autonomous learning cycles",
+            "counter",
+            self.learning_cycles.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_snapshots_created_total",
+            "Hypergraph snapshots",
+            "counter",
+            self.snapshots_created.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_backups_completed_total",
+            "Encrypted backups",
+            "counter",
+            self.backups_completed.load(Ordering::Relaxed)
+        );
 
         // Gauges
-        metric!("biotekengine_hypergraph_nodes", "Knowledge graph nodes", "gauge", self.hypergraph_nodes.load(Ordering::Relaxed));
-        metric!("biotekengine_hypergraph_edges", "Knowledge graph edges", "gauge", self.hypergraph_edges.load(Ordering::Relaxed));
-        metric!("biotekengine_vault_entries", "Audit vault entries", "gauge", self.vault_entries.load(Ordering::Relaxed));
-        metric!("biotekengine_pending_approvals", "Pending human approvals", "gauge", self.pending_approvals.load(Ordering::Relaxed));
-        metric!("biotekengine_swarm_agents_active", "Active swarm agents", "gauge", self.swarm_agents_active.load(Ordering::Relaxed));
-        metric!("biotekengine_cpu_load_percent", "CPU load percentage", "gauge", format!("{:.2}", self.cpu_load_percent.load(Ordering::Relaxed) as f64 / 100.0));
-        metric!("biotekengine_memory_used_mb", "Memory used in MB", "gauge", self.memory_used_mb.load(Ordering::Relaxed));
-        metric!("biotekengine_disk_used_gb", "Disk used in GB", "gauge", self.disk_used_gb.load(Ordering::Relaxed));
+        metric!(
+            "biotekengine_hypergraph_nodes",
+            "Knowledge graph nodes",
+            "gauge",
+            self.hypergraph_nodes.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_hypergraph_edges",
+            "Knowledge graph edges",
+            "gauge",
+            self.hypergraph_edges.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_vault_entries",
+            "Audit vault entries",
+            "gauge",
+            self.vault_entries.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_pending_approvals",
+            "Pending human approvals",
+            "gauge",
+            self.pending_approvals.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_swarm_agents_active",
+            "Active swarm agents",
+            "gauge",
+            self.swarm_agents_active.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_cpu_load_percent",
+            "CPU load percentage",
+            "gauge",
+            format!(
+                "{:.2}",
+                self.cpu_load_percent.load(Ordering::Relaxed) as f64 / 100.0
+            )
+        );
+        metric!(
+            "biotekengine_memory_used_mb",
+            "Memory used in MB",
+            "gauge",
+            self.memory_used_mb.load(Ordering::Relaxed)
+        );
+        metric!(
+            "biotekengine_disk_used_gb",
+            "Disk used in GB",
+            "gauge",
+            self.disk_used_gb.load(Ordering::Relaxed)
+        );
 
         // Histogram (simplified as separate counters with le labels)
         out.push_str("# HELP biotekengine_command_duration_seconds Command duration buckets\n");
@@ -212,11 +343,26 @@ impl MetricsRegistry {
         let b2 = b1 + self.cmd_duration_1s_to_5s.load(Ordering::Relaxed);
         let b3 = b2 + self.cmd_duration_5s_to_30s.load(Ordering::Relaxed);
         let b4 = b3 + self.cmd_duration_over_30s.load(Ordering::Relaxed);
-        out.push_str(&format!("biotekengine_command_duration_seconds_bucket{{le=\"1\"}} {}\n", b1));
-        out.push_str(&format!("biotekengine_command_duration_seconds_bucket{{le=\"5\"}} {}\n", b2));
-        out.push_str(&format!("biotekengine_command_duration_seconds_bucket{{le=\"30\"}} {}\n", b3));
-        out.push_str(&format!("biotekengine_command_duration_seconds_bucket{{le=\"+Inf\"}} {}\n", b4));
-        out.push_str(&format!("biotekengine_command_duration_seconds_count {}\n", b4));
+        out.push_str(&format!(
+            "biotekengine_command_duration_seconds_bucket{{le=\"1\"}} {}\n",
+            b1
+        ));
+        out.push_str(&format!(
+            "biotekengine_command_duration_seconds_bucket{{le=\"5\"}} {}\n",
+            b2
+        ));
+        out.push_str(&format!(
+            "biotekengine_command_duration_seconds_bucket{{le=\"30\"}} {}\n",
+            b3
+        ));
+        out.push_str(&format!(
+            "biotekengine_command_duration_seconds_bucket{{le=\"+Inf\"}} {}\n",
+            b4
+        ));
+        out.push_str(&format!(
+            "biotekengine_command_duration_seconds_count {}\n",
+            b4
+        ));
 
         // Timestamp
         out.push_str(&format!("\n# Scrape timestamp: {}\n", ts));
@@ -280,15 +426,19 @@ async fn handle_connection(
     let req = String::from_utf8_lossy(&buf[..n]);
 
     let uptime = start_time.elapsed().as_secs();
-    let (status, body, content_type) = if req.starts_with("GET /metrics") || req.starts_with("GET /metrics ") {
-        let body = registry.render_prometheus(&version, uptime).await;
-        ("200 OK", body, "text/plain; version=0.0.4; charset=utf-8")
-    } else if req.starts_with("GET /health") {
-        let body = format!("{{\"status\":\"ok\",\"uptime\":{},\"version\":\"{}\"}}", uptime, version);
-        ("200 OK", body, "application/json")
-    } else {
-        ("404 Not Found", "Not Found".to_string(), "text/plain")
-    };
+    let (status, body, content_type) =
+        if req.starts_with("GET /metrics") || req.starts_with("GET /metrics ") {
+            let body = registry.render_prometheus(&version, uptime).await;
+            ("200 OK", body, "text/plain; version=0.0.4; charset=utf-8")
+        } else if req.starts_with("GET /health") {
+            let body = format!(
+                "{{\"status\":\"ok\",\"uptime\":{},\"version\":\"{}\"}}",
+                uptime, version
+            );
+            ("200 OK", body, "application/json")
+        } else {
+            ("404 Not Found", "Not Found".to_string(), "text/plain")
+        };
 
     let response = format!(
         "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",

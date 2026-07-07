@@ -10,28 +10,28 @@
 // reasoning lineage from one domain onto another, like grafting a branch from a tree
 // that grows diamonds onto a tree that grows fire.
 
+use anyhow::{anyhow, Result};
+use chrono::Utc;
+use log::{debug, info, warn};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Serialize, Deserialize};
-use anyhow::{Result, anyhow};
-use log::{info, debug, warn};
-use chrono::Utc;
-use sha2::{Sha256, Digest};
 
 /// A causal thought — an operation, observation, or mutation in the organism's memory.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CausalThought {
     pub id: String,
     pub timestamp: String,
-    pub actor: String,         // Which organ generated this thought
-    pub action: String,        // What was done
-    pub payload: String,       // The content (serialized)
-    pub hash: String,          // SHA-256 of (id + parent_hashes + payload)
+    pub actor: String,              // Which organ generated this thought
+    pub action: String,             // What was done
+    pub payload: String,            // The content (serialized)
+    pub hash: String,               // SHA-256 of (id + parent_hashes + payload)
     pub parent_hashes: Vec<String>, // Previous thoughts this one depends on
-    pub depth: u64,            // Distance from genesis
-    pub domain: String,        // Which knowledge domain
-    pub confidence: f64,       // Certainty of this thought
+    pub depth: u64,                 // Distance from genesis
+    pub domain: String,             // Which knowledge domain
+    pub confidence: f64,            // Certainty of this thought
     pub metadata: HashMap<String, String>,
 }
 
@@ -184,9 +184,15 @@ impl AkashicLedger {
     }
 
     /// Inscribe a new thought into the ledger. Returns its causal hash.
-    pub async fn inscribe(&self, actor: &str, action: &str, payload: &str, 
-        domain: &str, confidence: f64, parents: Vec<String>) -> Result<String> {
-
+    pub async fn inscribe(
+        &self,
+        actor: &str,
+        action: &str,
+        payload: &str,
+        domain: &str,
+        confidence: f64,
+        parents: Vec<String>,
+    ) -> Result<String> {
         let id = format!("thought-{}", uuid::Uuid::new_v4());
         let timestamp = Utc::now().to_rfc3339();
 
@@ -195,7 +201,8 @@ impl AkashicLedger {
             0
         } else {
             let nodes = self.nodes.read().await;
-            parents.iter()
+            parents
+                .iter()
                 .filter_map(|p| nodes.get(p))
                 .map(|n| n.thought.depth + 1)
                 .max()
@@ -241,7 +248,10 @@ impl AkashicLedger {
             let mut genesis = self.genesis_hash.write().await;
             if genesis.is_none() {
                 *genesis = Some(hash.clone());
-                info!("📜 AKASHIC GENESIS: First thought inscribed | Hash: {}", &hash[..16]);
+                info!(
+                    "📜 AKASHIC GENESIS: First thought inscribed | Hash: {}",
+                    &hash[..16]
+                );
             }
         }
 
@@ -252,10 +262,22 @@ impl AkashicLedger {
             tips.push(hash.clone());
         }
 
-        nodes.insert(hash.clone(), MerkleNode { thought, children: Vec::new() });
+        nodes.insert(
+            hash.clone(),
+            MerkleNode {
+                thought,
+                children: Vec::new(),
+            },
+        );
 
-        debug!("📜 Thought inscribed: {} | Actor: {} | Action: {} | Depth: {} | Domain: {}", 
-            &hash[..16], actor, action, depth, domain);
+        debug!(
+            "📜 Thought inscribed: {} | Actor: {} | Action: {} | Depth: {} | Domain: {}",
+            &hash[..16],
+            actor,
+            action,
+            depth,
+            domain
+        );
 
         Ok(hash)
     }
@@ -276,9 +298,17 @@ impl AkashicLedger {
 
                 // Follow the parent with highest confidence (the "dominant" causal thread)
                 if !node.thought.parent_hashes.is_empty() {
-                    let best_parent = node.thought.parent_hashes.iter()
+                    let best_parent = node
+                        .thought
+                        .parent_hashes
+                        .iter()
                         .filter_map(|p| nodes.get(p))
-                        .max_by(|a, b| a.thought.confidence.partial_cmp(&b.thought.confidence).unwrap())
+                        .max_by(|a, b| {
+                            a.thought
+                                .confidence
+                                .partial_cmp(&b.thought.confidence)
+                                .unwrap()
+                        })
                         .map(|n| n.thought.hash.clone());
 
                     current = best_parent.unwrap_or_default();
@@ -292,8 +322,11 @@ impl AkashicLedger {
 
         lineage.reverse(); // From genesis to conclusion
 
-        info!("📜 EXCAVATION: {} thoughts traced from genesis to conclusion {}", 
-            lineage.len(), &conclusion_hash[..16]);
+        info!(
+            "📜 EXCAVATION: {} thoughts traced from genesis to conclusion {}",
+            lineage.len(),
+            &conclusion_hash[..16]
+        );
 
         Ok(lineage)
     }
@@ -301,18 +334,29 @@ impl AkashicLedger {
     /// Causal grafting: transplant a successful reasoning lineage from one domain onto another.
     /// This is the radical operation — taking a branch that grows diamonds and grafting it
     /// onto a tree that grows fire.
-    pub async fn graft_lineage(&self, source_hash: &str, target_domain: &str) -> Result<Vec<CausalThought>> {
+    pub async fn graft_lineage(
+        &self,
+        source_hash: &str,
+        target_domain: &str,
+    ) -> Result<Vec<CausalThought>> {
         // Check cache
         {
             let cache = self.graft_cache.read().await;
             if let Some(cached) = cache.get(&format!("{}:{}", source_hash, target_domain)) {
-                info!("📜 GRAFT CACHE HIT: {} → {}", &source_hash[..16], target_domain);
+                info!(
+                    "📜 GRAFT CACHE HIT: {} → {}",
+                    &source_hash[..16],
+                    target_domain
+                );
                 return Ok(cached.clone());
             }
         }
 
         let source_lineage = self.excavate_lineage(source_hash).await?;
-        let source_root_domain = source_lineage.last().map(|t| t.domain.clone()).unwrap_or_default();
+        let source_root_domain = source_lineage
+            .last()
+            .map(|t| t.domain.clone())
+            .unwrap_or_default();
 
         // Transform each thought into the target domain while preserving causal structure
         let mut grafted = Vec::new();
@@ -324,9 +368,16 @@ impl AkashicLedger {
                 timestamp: Utc::now().to_rfc3339(),
                 actor: thought.actor.clone(),
                 action: format!("graft_{}", thought.action),
-                payload: format!("[GRAFTED from {} to {}] {}", thought.domain, target_domain, thought.payload),
+                payload: format!(
+                    "[GRAFTED from {} to {}] {}",
+                    thought.domain, target_domain, thought.payload
+                ),
                 hash: String::new(), // Will be computed
-                parent_hashes: if previous_hash.is_empty() { vec![] } else { vec![previous_hash.clone()] },
+                parent_hashes: if previous_hash.is_empty() {
+                    vec![]
+                } else {
+                    vec![previous_hash.clone()]
+                },
                 depth: thought.depth,
                 domain: target_domain.to_string(),
                 confidence: thought.confidence * 0.9, // Grafted confidence decays slightly
@@ -356,12 +407,19 @@ impl AkashicLedger {
         // Cache the graft
         {
             let mut cache = self.graft_cache.write().await;
-            cache.insert(format!("{}:{}", source_hash, target_domain), grafted.clone());
+            cache.insert(
+                format!("{}:{}", source_hash, target_domain),
+                grafted.clone(),
+            );
         }
 
-        warn!("📜 CAUSAL GRAFT: {} thoughts from {} transplanted to {} | Root: {}", 
-            grafted.len(), source_root_domain, 
-            target_domain, &source_hash[..16]);
+        warn!(
+            "📜 CAUSAL GRAFT: {} thoughts from {} transplanted to {} | Root: {}",
+            grafted.len(),
+            source_root_domain,
+            target_domain,
+            &source_hash[..16]
+        );
 
         Ok(grafted)
     }
@@ -376,7 +434,9 @@ impl AkashicLedger {
             let mut visited = HashSet::new();
 
             while let Some(ancestor) = ancestor_queue.pop() {
-                if visited.contains(&ancestor) { continue; }
+                if visited.contains(&ancestor) {
+                    continue;
+                }
                 visited.insert(ancestor.clone());
 
                 if let Some(ancestor_node) = nodes.get(&ancestor) {

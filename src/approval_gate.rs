@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingApproval {
@@ -11,8 +11,15 @@ pub struct PendingApproval {
 pub struct ApprovalGate;
 
 impl ApprovalGate {
-    pub fn new() -> Self { ApprovalGate }
-    pub async fn request_approval(&self, action_id: &str, action: &str, risk: &str) -> PendingApproval {
+    pub fn new() -> Self {
+        ApprovalGate
+    }
+    pub async fn request_approval(
+        &self,
+        action_id: &str,
+        action: &str,
+        risk: &str,
+    ) -> PendingApproval {
         PendingApproval {
             id: format!("approval-{}", action_id),
             action: action.to_string(),
@@ -22,5 +29,7 @@ impl ApprovalGate {
     }
     pub async fn approve(&self, _id: &str) {}
     pub async fn deny(&self, _id: &str) {}
-    pub async fn pending_count(&self) -> usize { 0 }
+    pub async fn pending_count(&self) -> usize {
+        0
+    }
 }

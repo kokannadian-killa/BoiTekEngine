@@ -74,6 +74,15 @@ impl HardwareInterface {
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
 
+        Self::with_emulator_mode(config, emulator_mode)
+    }
+
+    #[cfg(test)]
+    pub fn new_with_emulator(config: &Config, emulator_mode: bool) -> Self {
+        Self::with_emulator_mode(config, emulator_mode)
+    }
+
+    fn with_emulator_mode(config: &Config, emulator_mode: bool) -> Self {
         HardwareInterface {
             data_dir: config.cortex.data_dir.clone(),
             emulator_mode,
@@ -92,7 +101,12 @@ impl HardwareInterface {
         ]
     }
 
-    pub fn build_probe(&self, platform: HardwarePlatform, target: &str, payload: &str) -> HardwareProbeRequest {
+    pub fn build_probe(
+        &self,
+        platform: HardwarePlatform,
+        target: &str,
+        payload: &str,
+    ) -> HardwareProbeRequest {
         HardwareProbeRequest {
             platform,
             target: target.to_string(),
@@ -116,14 +130,19 @@ impl HardwareInterface {
     }
 
     pub async fn probe_zebra(&self, target: &str) -> HardwareProbeResult {
-        self.run_probe(HardwarePlatform::Zebra, target, "scan").await
+        self.run_probe(HardwarePlatform::Zebra, target, "scan")
+            .await
     }
 
     pub async fn probe_android(&self, target: &str, payload: &str) -> HardwareProbeResult {
         self.run_probe(
             HardwarePlatform::Android,
             target,
-            if payload.is_empty() { "devices" } else { payload },
+            if payload.is_empty() {
+                "devices"
+            } else {
+                payload
+            },
         )
         .await
     }
@@ -150,7 +169,12 @@ impl HardwareInterface {
         lines.join("\n")
     }
 
-    async fn run_probe(&self, platform: HardwarePlatform, target: &str, payload: &str) -> HardwareProbeResult {
+    async fn run_probe(
+        &self,
+        platform: HardwarePlatform,
+        target: &str,
+        payload: &str,
+    ) -> HardwareProbeResult {
         if self.emulator_mode {
             return HardwareProbeResult {
                 platform,
@@ -181,7 +205,11 @@ impl HardwareInterface {
         match platform {
             HardwarePlatform::Zebra | HardwarePlatform::Android => {
                 let tool_ok = command_exists("adb").await;
-                let device = if tool_ok { adb_has_device().await } else { false };
+                let device = if tool_ok {
+                    adb_has_device().await
+                } else {
+                    false
+                };
                 PlatformStatus {
                     platform,
                     tool_available: tool_ok,
@@ -200,7 +228,11 @@ impl HardwareInterface {
             HardwarePlatform::Ios => {
                 let sim_ok = command_exists("xcrun").await;
                 let idev_ok = command_exists("ideviceinfo").await;
-                let sim_device = if sim_ok { sim_has_device().await } else { false };
+                let sim_device = if sim_ok {
+                    sim_has_device().await
+                } else {
+                    false
+                };
                 let phys_device = idev_ok && idevice_connected().await;
                 PlatformStatus {
                     platform,
@@ -277,7 +309,11 @@ impl HardwareInterface {
         for arg in payload.split_whitespace() {
             cmd.arg(arg);
         }
-        let output = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).output().await;
+        let output = cmd
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .await;
 
         match output {
             Ok(out) => {
@@ -410,9 +446,7 @@ async fn idevice_connected() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{
-        AIConfig, Config, CortexConfig, GenesisConfig, SwarmConfig, VaultConfig,
-    };
+    use crate::config::{AIConfig, Config, CortexConfig, GenesisConfig, SwarmConfig, VaultConfig};
 
     fn test_config() -> Config {
         Config {
@@ -439,6 +473,28 @@ mod tests {
         }
     }
 
+    static ENV_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn agent_debug_log(hypothesis_id: &str, location: &str, message: &str, data: &str) {
+        // #region agent log
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/home/ko-terminal/Projects/BIOTEKENGINEversion1.2/biotekengine_unified/.cursor/debug-600ddd.log")
+        {
+            use std::io::Write;
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            let _ = writeln!(
+                f,
+                r#"{{"sessionId":"600ddd","hypothesisId":"{hypothesis_id}","location":"{location}","message":"{message}","data":{data},"timestamp":{ts},"runId":"pre-fix"}}"#
+            );
+        }
+        // #endregion
+    }
+
     struct EnvGuard {
         key: &'static str,
         prev: Option<String>,
@@ -446,20 +502,43 @@ mod tests {
 
     impl EnvGuard {
         fn set(key: &'static str, val: &str) -> Self {
+            let _lock = ENV_TEST_LOCK.lock().expect("env test lock");
             let prev = std::env::var(key).ok();
             std::env::set_var(key, val);
+            agent_debug_log(
+                "B",
+                "hardware_interface.rs:EnvGuard::set",
+                "env var set under lock",
+                &format!(
+                    r#"{{"key":"{key}","val":"{val}","thread_id":"{:?}"}}"#,
+                    std::thread::current().id()
+                ),
+            );
+            drop(_lock);
             Self { key, prev }
         }
 
         fn clear(key: &'static str) -> Self {
+            let _lock = ENV_TEST_LOCK.lock().expect("env test lock");
             let prev = std::env::var(key).ok();
             std::env::remove_var(key);
+            agent_debug_log(
+                "B",
+                "hardware_interface.rs:EnvGuard::clear",
+                "env var cleared under lock",
+                &format!(
+                    r#"{{"key":"{key}","thread_id":"{:?}"}}"#,
+                    std::thread::current().id()
+                ),
+            );
+            drop(_lock);
             Self { key, prev }
         }
     }
 
     impl Drop for EnvGuard {
         fn drop(&mut self) {
+            let _lock = ENV_TEST_LOCK.lock().expect("env test lock");
             match &self.prev {
                 Some(v) => std::env::set_var(self.key, v),
                 None => std::env::remove_var(self.key),
@@ -506,23 +585,29 @@ mod tests {
 
     #[tokio::test]
     async fn emulator_status_reports_all_platforms_ready() {
-        let _guard = EnvGuard::set("BIOTEKENGINE_HARDWARE_EMULATOR", "1");
-        let hw = HardwareInterface::new(&test_config());
+        let hw = HardwareInterface::new_with_emulator(&test_config(), true);
         let status = hw.status().await;
 
         assert!(status.emulator_mode);
         assert_eq!(status.platforms.len(), 3);
         for p in &status.platforms {
-            assert!(p.tool_available, "{:?} tool should be available in emulator", p.platform);
-            assert!(p.device_detected, "{:?} device should be simulated", p.platform);
+            assert!(
+                p.tool_available,
+                "{:?} tool should be available in emulator",
+                p.platform
+            );
+            assert!(
+                p.device_detected,
+                "{:?} device should be simulated",
+                p.platform
+            );
             assert!(p.detail.contains("Emulator stub"));
         }
     }
 
     #[tokio::test]
     async fn emulator_zebra_probe_succeeds() {
-        let _guard = EnvGuard::set("BIOTEKENGINE_HARDWARE_EMULATOR", "1");
-        let hw = HardwareInterface::new(&test_config());
+        let hw = HardwareInterface::new_with_emulator(&test_config(), true);
         let result = hw.probe_zebra("lab-device").await;
 
         assert!(result.success);
@@ -535,8 +620,7 @@ mod tests {
 
     #[tokio::test]
     async fn emulator_android_probe_succeeds() {
-        let _guard = EnvGuard::set("BIOTEKENGINE_HARDWARE_EMULATOR", "1");
-        let hw = HardwareInterface::new(&test_config());
+        let hw = HardwareInterface::new_with_emulator(&test_config(), true);
         let result = hw.probe_android("emulator-5554", "devices").await;
 
         assert!(result.success);
@@ -547,8 +631,7 @@ mod tests {
 
     #[tokio::test]
     async fn emulator_ios_probe_succeeds() {
-        let _guard = EnvGuard::set("BIOTEKENGINE_HARDWARE_EMULATOR", "1");
-        let hw = HardwareInterface::new(&test_config());
+        let hw = HardwareInterface::new_with_emulator(&test_config(), true);
         let result = hw.probe_ios("iphone-sim").await;
 
         assert!(result.success);
@@ -559,8 +642,7 @@ mod tests {
 
     #[tokio::test]
     async fn format_status_cli_includes_emulator_flag() {
-        let _guard = EnvGuard::set("BIOTEKENGINE_HARDWARE_EMULATOR", "1");
-        let hw = HardwareInterface::new(&test_config());
+        let hw = HardwareInterface::new_with_emulator(&test_config(), true);
         let cli = hw.format_status_cli().await;
 
         assert!(cli.contains("emulator=true"));

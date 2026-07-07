@@ -2,72 +2,166 @@
 // Copyright (c) 2026 BIOTEKENGINE SECURITY RESEARCH
 // ALL RIGHTS RESERVED. PROPRIETARY AND CONFIDENTIAL.
 
-use tokio::sync::{mpsc, oneshot, broadcast};
-use serde::{Serialize, Deserialize};
-use chrono::Utc;
-use uuid::Uuid;
 use anyhow::Result;
-use log::{info, warn, error, debug};
+use chrono::Utc;
+use log::{debug, error, info, warn};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{broadcast, mpsc, oneshot};
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum BiomindCommand {
-    InitializeScope { scope: String },
+    InitializeScope {
+        scope: String,
+    },
     Dream,
-    SwarmAttack { target: String },
+    SwarmAttack {
+        target: String,
+    },
     Heal,
-    Speak { prompt: String },
+    Speak {
+        prompt: String,
+    },
     GenerateReport,
     GeneratePatches,
-    ApplyPatch { patch_id: String },
+    ApplyPatch {
+        patch_id: String,
+    },
     ApplyBatchPatches,
     DrySelfTest,
-    DryDummyTest { target: String },
+    DryDummyTest {
+        target: String,
+    },
     DryAllTests,
     RunAutonomousLearning,
-    QueryKnowledge { query: String },
-    Search { query: String, limit: usize },
+    QueryKnowledge {
+        query: String,
+    },
+    Search {
+        query: String,
+        limit: usize,
+    },
     FindProspects,
-    PredictVulnerability { stack: String },
-    PredictAnything { target: String },
-    PredictSocial { topic: String },
-    PredictMarket { indicator: String },
-    PredictAdoption { technology: String },
-    CausalTrace { hash: String },
-    NoosphereIngest { domain: String, source: String, payload: String, intensity: f64 },
-    Metamorphose { personality: String, trigger: String },
-    SymbioRegister { name: String, endpoint: String, partner_type: String, capabilities: Vec<String> },
-    SymbioHandshake { partner_id: String },
-    SymbioFuse { partner_id: String, payload: String },
-    SymbioDrift { partner_id: String },
+    PredictVulnerability {
+        stack: String,
+    },
+    PredictAnything {
+        target: String,
+    },
+    PredictSocial {
+        topic: String,
+    },
+    PredictMarket {
+        indicator: String,
+    },
+    PredictAdoption {
+        technology: String,
+    },
+    CausalTrace {
+        hash: String,
+    },
+    NoosphereIngest {
+        domain: String,
+        source: String,
+        payload: String,
+        intensity: f64,
+    },
+    Metamorphose {
+        personality: String,
+        trigger: String,
+    },
+    SymbioRegister {
+        name: String,
+        endpoint: String,
+        partner_type: String,
+        capabilities: Vec<String>,
+    },
+    SymbioHandshake {
+        partner_id: String,
+    },
+    SymbioFuse {
+        partner_id: String,
+        payload: String,
+    },
+    SymbioDrift {
+        partner_id: String,
+    },
     SymbioStatus,
-    AestheticJudge { subject: String, subject_type: String, code: String },
-    MineProbability { domain: String, target: Option<String> },
-    MineProspect { pattern: String },
+    AestheticJudge {
+        subject: String,
+        subject_type: String,
+        code: String,
+    },
+    MineProbability {
+        domain: String,
+        target: Option<String>,
+    },
+    MineProspect {
+        pattern: String,
+    },
     ProbabilityStats,
-    SeedPropose { vein_id: String },
+    SeedPropose {
+        vein_id: String,
+    },
     VeinList,
     SeedList,
-    GenerateScripture { event_type: String, event_data: String, entities: Vec<String> },
-    LiminalRecord { event_type: String, target: String, duration_ms: u64, metadata: serde_json::Value },
-    RegisterModel { path: String, name: Option<String> },
+    GenerateScripture {
+        event_type: String,
+        event_data: String,
+        entities: Vec<String>,
+    },
+    LiminalRecord {
+        event_type: String,
+        target: String,
+        duration_ms: u64,
+        metadata: serde_json::Value,
+    },
+    RegisterModel {
+        path: String,
+        name: Option<String>,
+    },
     ListModels,
-    LabBuild { template_id: String, name: String },
+    LabBuild {
+        template_id: String,
+        name: String,
+    },
     LabList,
     LabStatus,
-    LabTeardown { lab_id: String },
-    HoloPeerAction { peer_id: String, action: String },
+    LabTeardown {
+        lab_id: String,
+    },
+    HoloPeerAction {
+        peer_id: String,
+        action: String,
+    },
     RunBackup,
     RunNightlyLearnLoop,
-    PosAudit { target: String },
-    ApproveAction { approval_id: String },
-    DenyAction { approval_id: String },
+    PosAudit {
+        target: String,
+    },
+    ApproveAction {
+        approval_id: String,
+    },
+    DenyAction {
+        approval_id: String,
+    },
     RequestMetrics,
     RequestState,
     RequestHolo,
-    ForgeTool { target: String, vector: String, output_format: String },
-    ExecuteTask { task: SwarmTask },
+    ForgeTool {
+        target: String,
+        vector: String,
+        output_format: String,
+    },
+    ExecuteTask {
+        task: SwarmTask,
+    },
     HardwareStatus,
-    HardwareProbe { platform: String, target: String, payload: Option<String> },
+    HardwareProbe {
+        platform: String,
+        target: String,
+        payload: Option<String>,
+    },
     Shutdown,
 }
 
@@ -205,5 +299,15 @@ pub struct AetherEvent {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum EventType {
-    Info, Ok, Warn, Error, Critical, Dream, Swarm, Heal, Patch, Learn, System,
+    Info,
+    Ok,
+    Warn,
+    Error,
+    Critical,
+    Dream,
+    Swarm,
+    Heal,
+    Patch,
+    Learn,
+    System,
 }

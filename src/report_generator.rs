@@ -214,7 +214,9 @@ pub struct ReportGenerator {
 
 impl ReportGenerator {
     pub fn new(config: &Config) -> Self {
-        ReportGenerator { config: config.clone() }
+        ReportGenerator {
+            config: config.clone(),
+        }
     }
 
     pub fn generate(&self, findings: &[Finding], cortex: &HypergraphCortex) -> String {
@@ -279,7 +281,12 @@ impl ReportGenerator {
             probability_summary.as_ref(),
         );
         let hardening_guide = if options.tier.includes_hardening_guide() {
-            self.build_hardening_guide(&engagement_id, &sorted_findings, &severity_counts, options.tier)
+            self.build_hardening_guide(
+                &engagement_id,
+                &sorted_findings,
+                &severity_counts,
+                options.tier,
+            )
         } else {
             self.build_t1_remediation_summary(&engagement_id, &sorted_findings, &severity_counts)
         };
@@ -292,10 +299,8 @@ impl ReportGenerator {
             options,
             &tier_metadata,
         );
-        let probability_outlook = self.build_probability_outlook_markdown(
-            &engagement_id,
-            probability_summary.as_ref(),
-        );
+        let probability_outlook =
+            self.build_probability_outlook_markdown(&engagement_id, probability_summary.as_ref());
 
         let assessment_path = report_root.join("assessment.md");
         let hardening_path = report_root.join("hardening_guide.md");
@@ -368,9 +373,7 @@ impl ReportGenerator {
             graph_json_path: graph_json_path.to_string_lossy().into_owned(),
             graph_dot_path: graph_dot_path.to_string_lossy().into_owned(),
             pos_section_path,
-            probability_outlook_path: Some(
-                probability_outlook_path.to_string_lossy().into_owned(),
-            ),
+            probability_outlook_path: Some(probability_outlook_path.to_string_lossy().into_owned()),
             probability_summary_path,
             probability_summary,
             pdf_path,
@@ -422,7 +425,11 @@ impl ReportGenerator {
             .status()
             .ok()
             .filter(|s| s.success())
-            .and_then(|_| pdf_path.is_file().then(|| pdf_path.to_string_lossy().into_owned()))
+            .and_then(|_| {
+                pdf_path
+                    .is_file()
+                    .then(|| pdf_path.to_string_lossy().into_owned())
+            })
     }
 
     fn pandoc_available() -> bool {
@@ -435,7 +442,11 @@ impl ReportGenerator {
 
     fn write_artifact(path: &PathBuf, contents: &str) {
         if let Err(err) = std::fs::write(path, contents) {
-            log::warn!("REPORT GENERATOR: failed to write {}: {}", path.display(), err);
+            log::warn!(
+                "REPORT GENERATOR: failed to write {}: {}",
+                path.display(),
+                err
+            );
         }
     }
 
@@ -499,7 +510,10 @@ impl ReportGenerator {
         ));
         output.push_str(&format!("**Price Band:** `{}`\n", tier.price_band()));
         output.push_str(&format!("**Turnaround:** `{}`\n", tier.turnaround()));
-        output.push_str(&format!("**Report Profile:** `{}`\n", self.config.ai.model_name));
+        output.push_str(&format!(
+            "**Report Profile:** `{}`\n",
+            self.config.ai.model_name
+        ));
         output.push_str(&format!(
             "**Graph Snapshot:** `{}` nodes, `{}` edges\n\n",
             cortex.node_count(),
@@ -527,7 +541,9 @@ impl ReportGenerator {
 
         output.push_str("## Methodology\n");
         output.push_str("- Collected hypergraph state and sorted findings by discovery time.\n");
-        output.push_str("- Scored remediation urgency by severity, confidence, and target concentration.\n");
+        output.push_str(
+            "- Scored remediation urgency by severity, confidence, and target concentration.\n",
+        );
         if tier.includes_predictive_threats() {
             output.push_str("- Included DreamingEngine predictive threat posture.\n");
         }
@@ -552,14 +568,20 @@ impl ReportGenerator {
                     finding.target
                 ));
                 output.push_str(&format!("- Finding ID: `{}`\n", finding.id));
-                output.push_str(&format!("- Confidence: `{:.0}%`\n", finding.confidence * 100.0));
+                output.push_str(&format!(
+                    "- Confidence: `{:.0}%`\n",
+                    finding.confidence * 100.0
+                ));
                 output.push_str(&format!(
                     "- Discovered: `{}`\n",
                     finding.discovered_at.to_rfc3339()
                 ));
                 output.push_str(&format!("- Description: {}\n", finding.description));
                 if !finding.proof_of_concept.trim().is_empty() {
-                    output.push_str(&format!("- Proof of concept: {}\n", finding.proof_of_concept));
+                    output.push_str(&format!(
+                        "- Proof of concept: {}\n",
+                        finding.proof_of_concept
+                    ));
                 }
                 output.push('\n');
             }
@@ -604,7 +626,8 @@ impl ReportGenerator {
                 ));
             }
         } else {
-            output.push_str("- No probability mining snapshot was available for this engagement.\n");
+            output
+                .push_str("- No probability mining snapshot was available for this engagement.\n");
             output.push_str("- Run `mine` or `mine-prospect` before report generation to populate outlook data.\n");
         }
         output.push_str(&format!(
@@ -719,14 +742,8 @@ impl ReportGenerator {
                     "   - Confidence: `{:.0}%`\n",
                     seed.confidence * 100.0
                 ));
-                output.push_str(&format!(
-                    "   - Target time: `{}`\n",
-                    seed.target_time
-                ));
-                output.push_str(&format!(
-                    "   - Detonated: `{}`\n\n",
-                    seed.detonated
-                ));
+                output.push_str(&format!("   - Target time: `{}`\n", seed.target_time));
+                output.push_str(&format!("   - Detonated: `{}`\n\n", seed.detonated));
             }
         }
 
@@ -921,12 +938,42 @@ mod tests {
         }
     }
 
+    fn agent_debug_log(hypothesis_id: &str, location: &str, message: &str, data: &str) {
+        // #region agent log
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/home/ko-terminal/Projects/BIOTEKENGINEversion1.2/biotekengine_unified/.cursor/debug-600ddd.log")
+        {
+            use std::io::Write;
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            let _ = writeln!(
+                f,
+                r#"{{"sessionId":"600ddd","hypothesisId":"{hypothesis_id}","location":"{location}","message":"{message}","data":{data},"timestamp":{ts},"runId":"pre-fix"}}"#
+            );
+        }
+        // #endregion
+    }
+
     fn test_config() -> Config {
+        let data_dir = format!(".biotekengine/test_cortex_{}", uuid::Uuid::new_v4());
+        agent_debug_log(
+            "A",
+            "report_generator.rs:test_config",
+            "unique cortex test dir",
+            &format!(
+                r#"{{"data_dir":"{data_dir}","thread_id":"{:?}"}}"#,
+                std::thread::current().id()
+            ),
+        );
         Config {
-            genesis: crate::config::GenesisConfig { introspection_interval: 60 },
-            cortex: crate::config::CortexConfig {
-                data_dir: ".biotekengine/test_cortex".to_string(),
+            genesis: crate::config::GenesisConfig {
+                introspection_interval: 60,
             },
+            cortex: crate::config::CortexConfig { data_dir },
             ai: crate::config::AIConfig {
                 ollama_url: "http://localhost:11434".to_string(),
                 model_name: "test-model".to_string(),
@@ -1084,9 +1131,8 @@ mod tests {
         assert!(outlook.contains("branch-main"));
         assert!(outlook.contains("Contact within 48 hours"));
 
-        let summary_json =
-            std::fs::read_to_string(pack.probability_summary_path.as_ref().unwrap())
-                .expect("read summary json");
+        let summary_json = std::fs::read_to_string(pack.probability_summary_path.as_ref().unwrap())
+            .expect("read summary json");
         assert!(summary_json.contains("\"vein-1\""));
 
         let _ = std::fs::remove_dir_all(&pack.report_root);
@@ -1115,10 +1161,7 @@ mod tests {
                 tier: ServiceTier::T1,
                 pos_section: None,
                 export_pdf: false,
-                probability_summary: ProbabilitySummary::resolve_for_engagement(
-                    "disk_prob",
-                    None,
-                ),
+                probability_summary: ProbabilitySummary::resolve_for_engagement("disk_prob", None),
             },
         );
 

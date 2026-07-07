@@ -11,37 +11,37 @@
 // The system reads your biometric whispers — heartbeat, galvanic skin response, micro-expressions —
 // and adjusts the dreamscape to guide you toward insights you didn't know you were seeking.
 
+use anyhow::Result;
+use chrono::Utc;
+use log::{debug, info, warn};
+use rand::{thread_rng, Rng};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Serialize, Deserialize};
-use anyhow::Result;
-use log::{info, debug, warn};
-use chrono::Utc;
-use rand::{thread_rng, Rng};
 
 /// A biometric whisper — inferred cognitive state from interaction patterns.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BiometricWhisper {
     pub timestamp: String,
-    pub typing_rhythm: f64,      // 0.0=erratic, 1.0=flow state
-    pub mouse_entropy: f64,      // 0.0=predictable, 1.0=exploratory
-    pub dwell_time: f64,         // Average ms on UI elements
-    pub scroll_velocity: f64,    // Pixels/second — frantic vs contemplative
-    pub click_pattern: f64,      // 0.0=random, 1.0=purposeful
+    pub typing_rhythm: f64,   // 0.0=erratic, 1.0=flow state
+    pub mouse_entropy: f64,   // 0.0=predictable, 1.0=exploratory
+    pub dwell_time: f64,      // Average ms on UI elements
+    pub scroll_velocity: f64, // Pixels/second — frantic vs contemplative
+    pub click_pattern: f64,   // 0.0=random, 1.0=purposeful
     pub inferred_state: CognitiveState,
     pub confidence: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum CognitiveState {
-    Focused,      // Deep concentration — show detailed data, reduce noise
-    Exploratory,  // Curious browsing — suggest connections, show maps
-    Frustrated,   // Stuck or confused — simplify, offer guidance
-    Flow,         // Optimal engagement — maintain current state
-    Tired,        // Fatigue detected — reduce intensity, offer rest
-    Anxious,      // Stress detected — calm visuals, reassuring data
-    Inspired,     // Creative surge — show possibilities, enable experimentation
+    Focused,     // Deep concentration — show detailed data, reduce noise
+    Exploratory, // Curious browsing — suggest connections, show maps
+    Frustrated,  // Stuck or confused — simplify, offer guidance
+    Flow,        // Optimal engagement — maintain current state
+    Tired,       // Fatigue detected — reduce intensity, offer rest
+    Anxious,     // Stress detected — calm visuals, reassuring data
+    Inspired,    // Creative surge — show possibilities, enable experimentation
 }
 
 impl CognitiveState {
@@ -117,8 +117,8 @@ pub struct DreamscapeSuggestion {
     pub triggered_by: CognitiveState,
     pub confidence: f64,
     pub content: String,
-    pub action: String,      // What the user can do with this suggestion
-    pub priority: u8,        // 1-10, higher = more urgent
+    pub action: String, // What the user can do with this suggestion
+    pub priority: u8,   // 1-10, higher = more urgent
 }
 
 /// The Liminal Interface — behavioral inference and adaptive dreamscape engine.
@@ -151,9 +151,13 @@ impl LiminalInterface {
     }
 
     /// Record an interaction event from the GUI (mouse click, keypress, scroll, etc.)
-    pub async fn record_interaction(&self, event_type: &str, target: &str, duration_ms: u64,
-        metadata: HashMap<String, String>) -> Result<()> {
-
+    pub async fn record_interaction(
+        &self,
+        event_type: &str,
+        target: &str,
+        duration_ms: u64,
+        metadata: HashMap<String, String>,
+    ) -> Result<()> {
         let event = InteractionEvent {
             timestamp: Utc::now().to_rfc3339(),
             event_type: event_type.to_string(),
@@ -180,61 +184,115 @@ impl LiminalInterface {
         }
 
         // Calculate metrics
-        let typing_events: Vec<&InteractionEvent> = recent.iter()
-            .filter(|e| e.event_type == "keypress").copied().collect();
-        let mouse_events: Vec<&InteractionEvent> = recent.iter()
-            .filter(|e| e.event_type == "mousemove" || e.event_type == "click").copied().collect();
+        let typing_events: Vec<&InteractionEvent> = recent
+            .iter()
+            .filter(|e| e.event_type == "keypress")
+            .copied()
+            .collect();
+        let mouse_events: Vec<&InteractionEvent> = recent
+            .iter()
+            .filter(|e| e.event_type == "mousemove" || e.event_type == "click")
+            .copied()
+            .collect();
 
         // Typing rhythm: consistent intervals = flow, erratic = frustration
         let typing_rhythm = if typing_events.len() >= 5 {
-            let intervals: Vec<u64> = typing_events.windows(2)
+            let intervals: Vec<u64> = typing_events
+                .windows(2)
                 .map(|w| {
                     let t1 = chrono::DateTime::parse_from_rfc3339(&w[0].timestamp)
-                        .map(|d| d.timestamp_millis() as u64).unwrap_or(0);
+                        .map(|d| d.timestamp_millis() as u64)
+                        .unwrap_or(0);
                     let t2 = chrono::DateTime::parse_from_rfc3339(&w[1].timestamp)
-                        .map(|d| d.timestamp_millis() as u64).unwrap_or(0);
+                        .map(|d| d.timestamp_millis() as u64)
+                        .unwrap_or(0);
                     t1.saturating_sub(t2)
                 })
                 .collect();
-            if intervals.is_empty() { 0.5 } else {
+            if intervals.is_empty() {
+                0.5
+            } else {
                 let avg = intervals.iter().sum::<u64>() as f64 / intervals.len() as f64;
-                let variance = intervals.iter().map(|i| (*i as f64 - avg).powi(2)).sum::<f64>() / intervals.len() as f64;
-                let cv = if avg > 0.0 { (variance.sqrt() / avg).min(1.0) } else { 0.5 };
+                let variance = intervals
+                    .iter()
+                    .map(|i| (*i as f64 - avg).powi(2))
+                    .sum::<f64>()
+                    / intervals.len() as f64;
+                let cv = if avg > 0.0 {
+                    (variance.sqrt() / avg).min(1.0)
+                } else {
+                    0.5
+                };
                 1.0 - cv // High consistency = high rhythm
             }
-        } else { 0.5 };
+        } else {
+            0.5
+        };
 
         // Mouse entropy: random movement = exploration, directed = focus
         let mouse_entropy = if mouse_events.len() >= 5 {
-            let directions: Vec<f64> = mouse_events.iter().filter_map(|e| {
-                e.metadata.get("direction").and_then(|d| d.parse::<f64>().ok())
-            }).collect();
-            if directions.len() < 2 { 0.5 } else {
-                let changes = directions.windows(2).map(|w| (w[0] - w[1]).abs()).sum::<f64>();
+            let directions: Vec<f64> = mouse_events
+                .iter()
+                .filter_map(|e| {
+                    e.metadata
+                        .get("direction")
+                        .and_then(|d| d.parse::<f64>().ok())
+                })
+                .collect();
+            if directions.len() < 2 {
+                0.5
+            } else {
+                let changes = directions
+                    .windows(2)
+                    .map(|w| (w[0] - w[1]).abs())
+                    .sum::<f64>();
                 (changes / directions.len() as f64).min(1.0)
             }
-        } else { 0.5 };
+        } else {
+            0.5
+        };
 
         // Dwell time: long = contemplation, short = frantic
-        let dwell_time = recent.iter().map(|e| e.duration_ms).sum::<u64>() as f64 / recent.len().max(1) as f64;
+        let dwell_time =
+            recent.iter().map(|e| e.duration_ms).sum::<u64>() as f64 / recent.len().max(1) as f64;
 
         // Scroll velocity
-        let scroll_events: Vec<&InteractionEvent> = recent.iter()
-            .filter(|e| e.event_type == "scroll").copied().collect();
+        let scroll_events: Vec<&InteractionEvent> = recent
+            .iter()
+            .filter(|e| e.event_type == "scroll")
+            .copied()
+            .collect();
         let scroll_velocity = if !scroll_events.is_empty() {
-            scroll_events.iter().filter_map(|e| {
-                e.metadata.get("velocity").and_then(|v| v.parse::<f64>().ok())
-            }).sum::<f64>() / scroll_events.len() as f64
-        } else { 0.0 };
+            scroll_events
+                .iter()
+                .filter_map(|e| {
+                    e.metadata
+                        .get("velocity")
+                        .and_then(|v| v.parse::<f64>().ok())
+                })
+                .sum::<f64>()
+                / scroll_events.len() as f64
+        } else {
+            0.0
+        };
 
         // Click pattern: purposeful clicks vs random exploration
-        let click_events: Vec<&InteractionEvent> = recent.iter()
-            .filter(|e| e.event_type == "click").copied().collect();
+        let click_events: Vec<&InteractionEvent> = recent
+            .iter()
+            .filter(|e| e.event_type == "click")
+            .copied()
+            .collect();
         let click_pattern = if click_events.len() >= 3 {
-            let unique_targets = click_events.iter().map(|e| &e.target).collect::<std::collections::HashSet<_>>().len();
+            let unique_targets = click_events
+                .iter()
+                .map(|e| &e.target)
+                .collect::<std::collections::HashSet<_>>()
+                .len();
             let total = click_events.len();
             (1.0 - (unique_targets as f64 / total as f64)).clamp(0.0, 1.0) // Fewer unique targets = more purposeful
-        } else { 0.5 };
+        } else {
+            0.5
+        };
 
         // Infer state from composite metrics
         let inferred = if typing_rhythm > 0.8 && mouse_entropy < 0.3 && click_pattern > 0.7 {
@@ -274,8 +332,10 @@ impl LiminalInterface {
 
         *self.current_state.write().await = inferred.clone();
 
-        debug!("🌙 LIMINAL: Inferred state {:?} | Rhythm: {:.2} | Entropy: {:.2} | Dwell: {:.0}ms", 
-            inferred, typing_rhythm, mouse_entropy, dwell_time);
+        debug!(
+            "🌙 LIMINAL: Inferred state {:?} | Rhythm: {:.2} | Entropy: {:.2} | Dwell: {:.0}ms",
+            inferred, typing_rhythm, mouse_entropy, dwell_time
+        );
 
         // Generate suggestions based on new state
         self.generate_suggestions(&inferred).await?;
@@ -393,7 +453,8 @@ impl LiminalInterface {
         let suggestions = self.suggestions.read().await;
         let log = self.interaction_log.read().await;
 
-        let state_counts: HashMap<String, usize> = history.iter()
+        let state_counts: HashMap<String, usize> = history
+            .iter()
             .map(|w| format!("{:?}", w.inferred_state))
             .fold(HashMap::new(), |mut acc, s| {
                 *acc.entry(s).or_insert(0) += 1;

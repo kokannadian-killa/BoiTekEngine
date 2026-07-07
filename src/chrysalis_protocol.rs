@@ -7,13 +7,13 @@
 // its entire architecture into a "computational soup" of primitives, then reconstitutes
 // into a completely new organism optimized for the new reality.
 
+use anyhow::{anyhow, Result};
+use chrono::Utc;
+use log::{info, warn};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use serde::{Serialize, Deserialize};
-use anyhow::{Result, anyhow};
-use log::{info, warn};
-use chrono::Utc;
 
 /// A personality — a complete behavioral phenotype that can be hot-swapped.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -22,22 +22,22 @@ pub struct Personality {
     pub name: String,
     pub phenotype: Phenotype,
     pub strategy_weights: HashMap<String, f64>,
-    pub risk_tolerance: f64,     // 0.0 = conservative, 1.0 = aggressive
-    pub creativity_factor: f64,  // 0.0 = deterministic, 1.0 = stochastic
-    pub memory_depth: usize,     // How many historical states to retain
+    pub risk_tolerance: f64,    // 0.0 = conservative, 1.0 = aggressive
+    pub creativity_factor: f64, // 0.0 = deterministic, 1.0 = stochastic
+    pub memory_depth: usize,    // How many historical states to retain
     pub activation_conditions: Vec<String>, // When to auto-activate
-    pub wasm_binary: Vec<u8>,    // The compiled personality (placeholder for WASM)
+    pub wasm_binary: Vec<u8>,   // The compiled personality (placeholder for WASM)
     pub created_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Phenotype {
-    Predator,     // Offensive — maximum reconnaissance, exploit generation, adversarial simulation
-    Warden,       // Defensive — monitoring, hardening, anomaly detection, incident response
-    Oracle,       // Predictive — forecasting, trend analysis, probability mining, scenario planning
-    Weaver,       // Integrative — cross-domain correlation, knowledge synthesis, symbiogenesis
-    Aesthete,     // Creative — elegance optimization, machine art, narrative generation, beauty-driven
-    Null,         // The void — minimal footprint, maximum stealth, observation only
+    Predator, // Offensive — maximum reconnaissance, exploit generation, adversarial simulation
+    Warden,   // Defensive — monitoring, hardening, anomaly detection, incident response
+    Oracle,   // Predictive — forecasting, trend analysis, probability mining, scenario planning
+    Weaver,   // Integrative — cross-domain correlation, knowledge synthesis, symbiogenesis
+    Aesthete, // Creative — elegance optimization, machine art, narrative generation, beauty-driven
+    Null,     // The void — minimal footprint, maximum stealth, observation only
 }
 
 impl Phenotype {
@@ -141,8 +141,14 @@ impl ChrysalisProtocol {
         let mut personalities = HashMap::new();
 
         // Seed with default personalities
-        for phenotype in &[Phenotype::Predator, Phenotype::Warden, Phenotype::Oracle, 
-                           Phenotype::Weaver, Phenotype::Aesthete, Phenotype::Null] {
+        for phenotype in &[
+            Phenotype::Predator,
+            Phenotype::Warden,
+            Phenotype::Oracle,
+            Phenotype::Weaver,
+            Phenotype::Aesthete,
+            Phenotype::Null,
+        ] {
             let name = format!("{:?}", phenotype).to_lowercase();
             let personality = Personality {
                 id: format!("personality-{}", name),
@@ -188,27 +194,49 @@ impl ChrysalisProtocol {
     }
 
     /// Enter chrysalis — liquefy current personality and reconstitute as new.
-    pub async fn metamorphose(&self, target_personality_id: &str, trigger: &str) -> Result<MetamorphosisRecord> {
+    pub async fn metamorphose(
+        &self,
+        target_personality_id: &str,
+        trigger: &str,
+    ) -> Result<MetamorphosisRecord> {
         let start = std::time::Instant::now();
         let personalities = self.personalities.read().await;
 
-        let target = personalities.get(target_personality_id)
+        let target = personalities
+            .get(target_personality_id)
             .cloned()
-            .ok_or_else(|| anyhow!("Personality {} not found in the soup", target_personality_id))?;
+            .ok_or_else(|| {
+                anyhow!(
+                    "Personality {} not found in the soup",
+                    target_personality_id
+                )
+            })?;
 
         let active_id = self.active_personality.read().await.clone();
-        let active = personalities.get(&active_id)
+        let active = personalities
+            .get(&active_id)
             .cloned()
             .ok_or_else(|| anyhow!("Active personality {} corrupted", active_id))?;
         let from_personality = active.name.clone();
         let to_personality = target.name.clone();
 
-        info!("🦋 CHRYSALIS: Liquefying {} → reconstituting as {}", active.name, target.name);
+        info!(
+            "🦋 CHRYSALIS: Liquefying {} → reconstituting as {}",
+            active.name, target.name
+        );
         info!("   Trigger: {}", trigger);
-        info!("   From: {} | Risk: {:.1} | Creativity: {:.1}", 
-            active.phenotype.description(), active.risk_tolerance, active.creativity_factor);
-        info!("   To:   {} | Risk: {:.1} | Creativity: {:.1}", 
-            target.phenotype.description(), target.risk_tolerance, target.creativity_factor);
+        info!(
+            "   From: {} | Risk: {:.1} | Creativity: {:.1}",
+            active.phenotype.description(),
+            active.risk_tolerance,
+            active.creativity_factor
+        );
+        info!(
+            "   To:   {} | Risk: {:.1} | Creativity: {:.1}",
+            target.phenotype.description(),
+            target.risk_tolerance,
+            target.creativity_factor
+        );
 
         // Simulate the metamorphosis process
         // In a full implementation, this would:
@@ -231,15 +259,24 @@ impl ChrysalisProtocol {
             success: true,
         };
 
-        self.metamorphosis_history.write().await.push(record.clone());
+        self.metamorphosis_history
+            .write()
+            .await
+            .push(record.clone());
 
-        warn!("🦋 CHRYSALIS COMPLETE: {} → {} in {}ms | {}", 
-            record.from_personality, record.to_personality, record.duration_ms, trigger);
+        warn!(
+            "🦋 CHRYSALIS COMPLETE: {} → {} in {}ms | {}",
+            record.from_personality, record.to_personality, record.duration_ms, trigger
+        );
 
         Ok(record)
     }
 
-    pub async fn hot_swap(&self, target_personality_id: &str, trigger: &str) -> Result<HotSwapResult> {
+    pub async fn hot_swap(
+        &self,
+        target_personality_id: &str,
+        trigger: &str,
+    ) -> Result<HotSwapResult> {
         let record = self.metamorphose(target_personality_id, trigger).await?;
         let active = self
             .active()
@@ -255,9 +292,14 @@ impl ChrysalisProtocol {
         })
     }
 
-    pub async fn auto_hot_swap(&self, metrics: &HashMap<String, f64>) -> Result<Option<HotSwapResult>> {
+    pub async fn auto_hot_swap(
+        &self,
+        metrics: &HashMap<String, f64>,
+    ) -> Result<Option<HotSwapResult>> {
         if let Some(target_id) = self.sense_environmental_stress(metrics).await {
-            Ok(Some(self.hot_swap(&target_id, "environmental_stress").await?))
+            Ok(Some(
+                self.hot_swap(&target_id, "environmental_stress").await?,
+            ))
         } else {
             Ok(None)
         }
@@ -280,7 +322,10 @@ impl ChrysalisProtocol {
     }
 
     /// Auto-detect if metamorphosis is needed based on environmental stress.
-    pub async fn sense_environmental_stress(&self, metrics: &HashMap<String, f64>) -> Option<String> {
+    pub async fn sense_environmental_stress(
+        &self,
+        metrics: &HashMap<String, f64>,
+    ) -> Option<String> {
         let active_id = self.active_personality.read().await.clone();
         let personalities = self.personalities.read().await;
         let active = personalities.get(&active_id)?;
@@ -327,8 +372,14 @@ impl ChrysalisProtocol {
         self.metamorphosis_history.read().await.clone()
     }
 
-    pub async fn create_personality(&self, name: &str, phenotype: Phenotype, 
-        risk: f64, creativity: f64, memory: usize) -> Result<Personality> {
+    pub async fn create_personality(
+        &self,
+        name: &str,
+        phenotype: Phenotype,
+        risk: f64,
+        creativity: f64,
+        memory: usize,
+    ) -> Result<Personality> {
         let personality = Personality {
             id: format!("personality-{}", name.to_lowercase().replace(" ", "-")),
             name: name.to_string(),
@@ -341,7 +392,10 @@ impl ChrysalisProtocol {
             wasm_binary: vec![],
             created_at: Utc::now().to_rfc3339(),
         };
-        self.personalities.write().await.insert(personality.id.clone(), personality.clone());
+        self.personalities
+            .write()
+            .await
+            .insert(personality.id.clone(), personality.clone());
         Ok(personality)
     }
 }

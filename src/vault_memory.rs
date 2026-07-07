@@ -78,8 +78,10 @@ impl VaultMemory {
             action,
             details
         );
-        self.db
-            .insert(format!("audit:{}", Utc::now().timestamp_millis()), entry.as_bytes())?;
+        self.db.insert(
+            format!("audit:{}", Utc::now().timestamp_millis()),
+            entry.as_bytes(),
+        )?;
         self.db.flush()?;
         Ok(())
     }
