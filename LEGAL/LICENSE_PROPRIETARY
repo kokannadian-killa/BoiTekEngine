@@ -1,22 +1,20 @@
-BIOTEKENGINE END USER LICENSE AGREEMENT & PROPRIETARY TERMS
-Version 1.0.0-OMEGA
-Last Updated: 2026
+BoiTekEngine
+SUPERSEDED LICENSE NOTICE
 
-1. INTELLECTUAL PROPERTY AND OWNERSHIP
-BoiTekEngine (including but not limited to the genesis_kernel, biomind memory space, hypergraph_cortex, swarm infrastructure, and all associated automation scripts) is the intellectual property of, and is owned solely by, BIOTEKENGINE SECURITY RESEARCH. All rights not expressly granted herein are reserved.
+Copyright (c) 2026 Kaine Mathew Couture. All Rights Reserved.
 
-2. RESTRICTIONS ON USE
-You are strictly prohibited from:
-a) Copying, distributing, publishing, or sharing the source code or compiled binaries with any unauthorized third party.
-b) Modifying, adapting, translating, or creating derivative works based upon the software.
-c) Reverse engineering, decompiling, or disassembling the core architecture or communication protocols.
-d) Using the software outside of strictly verified, authorized, and contractually signed penetration testing or security auditing scopes.
+This file (LEGAL/LICENSE_PROPRIETARY) previously stated separate license terms for this
+repository. Those terms are superseded. The entire repository, including all
+of its contents, is governed exclusively by the All Rights Reserved
+(Proprietary) license in the root LICENSE file:
 
-3. CONFIDENTIALITY
-The software structure, predictive models, and hypergraph schemas constitute valuable trade secrets and confidential information. You agree to hold all aspects of the software in strict confidence and to prevent any unauthorized leakage, exposure, or public dissemination.
+  https://github.com/kokannadian-killa/BoiTekEngine/blob/HEAD/LICENSE
 
-4. WARRANTY DISCLAIMER & LIMITATION OF LIABILITY
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS ADVERSARIAL SIMULATIONS.
+No rights are granted by this file. The owner and copyright holder of this repository is Kaine Mathew Couture.
 
-5. TERMINATION
-This license terminates automatically if you fail to comply with any of its terms or terms established in active operational research contracts. Upon termination, you must immediately destroy all local copies, caches, and build artifacts of the software.
+Third-party components remain subject to their own respective licenses.
+
+For licensing inquiries, contact Kaine Mathew Couture through the repository
+owner "kokannadian-killa" on GitHub: https://github.com/kokannadian-killa
+
+Copyright (c) 2026 Kaine Mathew Couture. All Rights Reserved.
